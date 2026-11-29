@@ -92,6 +92,11 @@ class BIService:
         approvals = int(total("approval_required"))
         completed = max(0, txns - undone)
         lat = sorted(values("response_latency_ms"))
+
+        def lat_stats(kind: str) -> dict:
+            xs = sorted(v for m, l, v in rows if m == "response_latency_ms" and l == kind)
+            return {"n": len(xs), "avg_ms": round(sum(xs) / len(xs)) if xs else None,
+                    "p90_ms": round(xs[int(0.9 * (len(xs) - 1))]) if xs else None}
         durations = values("txn_duration_sec")
         avg_duration = round(sum(durations) / len(durations), 1) if durations else None
         manual = settings.MANUAL_SECONDS_PER_TRANSACTION
@@ -118,6 +123,8 @@ class BIService:
             "avg_response_latency_ms": round(sum(lat) / len(lat)) if lat else None,
             "p90_response_latency_ms": round(lat[int(0.9 * (len(lat) - 1))]) if lat else None,
             "avg_tool_latency_ms": round(tool_lat, 1) if tool_lat is not None else None,
+            # "direct": the agent answered from the conversation; "tool": it first read/wrote the shop systems
+            "response_latency_by_kind": {"direct": lat_stats("direct"), "tool": lat_stats("tool")},
             "avg_voice_txn_seconds": avg_duration,
             "manual_seconds_per_txn": manual,
             "time_saved_minutes": saved_min,

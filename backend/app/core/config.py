@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     DUPLICATE_WINDOW_SECONDS: int = 120
     LARGE_PAYMENT_WARNING_AMOUNT: float = 25000.0
 
+    # Owner agent credit recommendation (explainable rules, see enterprise._credit_profile)
+    CREDIT_STALE_DAYS: int = 45
+    CREDIT_MIN_REPAY_RATIO: float = 0.5
+    CREDIT_HARD_CAP_RATIO: float = 1.5
+
     # ROI / unit economics assumptions (override per deployment)
     MANUAL_SECONDS_PER_TRANSACTION: float = 95.0   # pen-and-khata + billing software entry
     OPERATOR_COST_PER_HOUR_INR: float = 120.0

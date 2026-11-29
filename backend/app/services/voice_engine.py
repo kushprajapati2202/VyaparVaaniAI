@@ -63,6 +63,7 @@ class VoiceSessionHandler:
         self._agent_buf: List[str] = []
         self._last_user_activity: Optional[float] = None
         self._awaiting_first_audio = False
+        self._turn_used_tool = False  # latency is reported separately for turns that waited on tools
         self._agent_streaming = False   # audio of the current model turn is flowing
         self._stale_turn = False        # user spoke during that turn -> its audio is not "the answer"
         self._suppress_audio = False
@@ -271,6 +272,8 @@ class VoiceSessionHandler:
             self._accumulate_usage(msg.usage_metadata)
 
         if msg.tool_call and msg.tool_call.function_calls:
+            if self._awaiting_first_audio:
+                self._turn_used_tool = True
             responses = []
             for fc in msg.tool_call.function_calls:
                 result = await self.toolkit.execute(fc.name, fc.args or {})
@@ -304,8 +307,10 @@ class VoiceSessionHandler:
                         await self._flush_user_transcript()
                         ms = round((time.perf_counter() - self._last_user_activity) * 1000)
                         self.latencies.append(ms)
-                        await self.send_event({"type": "latency", "ms": ms})
-                        await self.toolkit.record_metric("response_latency_ms", ms)
+                        kind = "tool" if self._turn_used_tool else "direct"
+                        self._turn_used_tool = False
+                        await self.send_event({"type": "latency", "ms": ms, "kind": kind})
+                        await self.toolkit.record_metric("response_latency_ms", ms, kind)
                     if not self._suppress_audio:
                         await self.send_audio(part.inline_data.data)
         if sc.output_transcription and sc.output_transcription.text:
@@ -327,6 +332,7 @@ class VoiceSessionHandler:
         """Start the latency clock at the user's latest words (end of speech ~ last transcription chunk)."""
         self._last_user_activity = time.perf_counter()
         self._awaiting_first_audio = True
+        self._turn_used_tool = False
         if self._agent_streaming:
             self._stale_turn = True
 

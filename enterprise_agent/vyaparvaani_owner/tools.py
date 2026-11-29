@@ -72,6 +72,25 @@ async def get_customer_khata(customer_name: str) -> Dict[str, Any]:
     return await _call("GET", f"/customers/{quote(customer_name.strip(), safe='')}")
 
 
+async def get_credit_profile(customer_name: str, amount: float = 0.0) -> Dict[str, Any]:
+    """A customer's repayment behaviour (credit taken vs paid in the last 90 days, days since last payment,
+    past owner decisions) and a rule-based recommendation for extending `amount` more credit:
+    APPROVE, ASK_PART_PAYMENT (with how much to collect now) or REJECT, with the red and green flags behind it.
+    Pending approvals already include this as `credit_assessment`; use this tool for "should I give X more
+    credit?" questions.
+
+    Args:
+        customer_name: Customer name or phone (Latin script).
+        amount: Additional credit being considered, in rupees (0 to assess the current position).
+    """
+    try:
+        amount = max(0.0, float(amount or 0))
+    except (TypeError, ValueError):
+        amount = 0.0
+    return await _call("GET", f"/customers/{quote(customer_name.strip(), safe='')}/credit-profile",
+                       params={"amount": amount})
+
+
 async def get_low_stock_reorder_plan() -> Dict[str, Any]:
     """Products at or below their alert level, with a suggested reorder quantity and the estimated
     purchase cost at current purchase prices."""
@@ -152,3 +171,32 @@ async def record_restock(product_name: str, quantity: float, supplier_note: Opti
                 "instruction": "Confirm product and quantity with the owner, then call again with owner_confirmed=true."}
     return await _call("POST", "/inventory/restock",
                        json={"product_name": product_name, "quantity": quantity, "supplier_note": supplier_note})
+
+
+async def send_payment_reminder(customer_name: str, message: str, language: Optional[str] = None,
+                                owner_confirmed: bool = False) -> Dict[str, Any]:
+    """Prepare a WhatsApp udhaar reminder for a customer. Returns a wa.me link with the message ready; the
+    owner taps it to send from their own WhatsApp (nothing is sent automatically). The reminder is audited.
+
+    Write the message yourself in the customer's likely language (Gujarati, Hindi or English, in the script
+    they would read), with the exact outstanding amount from get_customer_khata, polite and short.
+
+    TWO-STEP: call with owner_confirmed=false to show the exact message (nothing changes), ask the owner,
+    then call again with owner_confirmed=true and the SAME message.
+
+    Args:
+        customer_name: Customer name or phone (Latin script).
+        message: The exact reminder text the owner approved.
+        language: Language code of the message, e.g. "gu", "hi", "en".
+        owner_confirmed: True only after the owner approved this exact message.
+    """
+    if not owner_confirmed:
+        khata = await _call("GET", f"/customers/{quote(customer_name.strip(), safe='')}")
+        if khata.get("success") is False:
+            return khata
+        return {"success": True, "preview": True, "nothing_changed_yet": True, "customer": khata.get("customer"),
+                "phone": khata.get("phone"), "outstanding": khata.get("outstanding"), "message": message,
+                "instruction": "Show the message and amount to the owner and ask to confirm. Then call again "
+                               "with owner_confirmed=true and the same message."}
+    return await _call("POST", f"/customers/{quote(customer_name.strip(), safe='')}/reminder",
+                       json={"message": message, "language": language})

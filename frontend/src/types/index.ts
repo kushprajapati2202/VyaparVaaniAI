@@ -147,6 +147,7 @@ export interface ImpactMetrics {
   avg_response_latency_ms: number | null;
   p90_response_latency_ms: number | null;
   avg_tool_latency_ms: number | null;
+  response_latency_by_kind?: Record<'direct' | 'tool', { n: number; avg_ms: number | null; p90_ms: number | null }>;
   avg_voice_txn_seconds: number | null;
   manual_seconds_per_txn: number;
   time_saved_minutes: number;

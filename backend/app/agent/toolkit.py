@@ -239,9 +239,19 @@ class AgentToolkit:
     async def search_customer(self, query: str) -> Dict[str, Any]:
         async with self.session_factory() as db:
             customers = await CustomerService.search_customers(db, CustomerService._normalize(query))
-        return {"success": True, "customers": [
-            {"name": c.name, "phone_last4": c.phone[-4:], "outstanding_balance": c.outstanding_balance,
-             "credit_limit": c.credit_limit} for c in customers]}
+        found = [{"name": c.name, "phone_last4": c.phone[-4:], "outstanding_balance": c.outstanding_balance,
+                  "credit_limit": c.credit_limit} for c in customers]
+        out: Dict[str, Any] = {"success": True, "customers": found}
+        if len(found) > 1:
+            # Same exception whichever tool the model used to look the name up, so the timeline and the
+            # "exceptions caught" metric don't depend on the model's tool order.
+            await self.emit({"type": "exception", "code": AgentError.MULTIPLE_MATCHES, "tool": "search_customer",
+                             "message": f"'{query}' matches {len(found)} customers",
+                             "details": {"candidates": [f["name"] for f in found]}})
+            await self.record_metric("exception", 1, AgentError.MULTIPLE_MATCHES)
+            out["ambiguous"] = True
+            out["instruction"] = "Several customers match. Ask the user which one (name + last 4 digits of phone). Do not guess."
+        return out
 
     async def get_customer_khata(self, customer_name: str) -> Dict[str, Any]:
         async with self.session_factory() as db:

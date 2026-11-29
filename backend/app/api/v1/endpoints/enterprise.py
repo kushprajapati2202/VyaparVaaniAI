@@ -9,8 +9,10 @@ Auth: `Authorization: Bearer <ENTERPRISE_AGENT_TOKEN>`. Disabled (503) while the
 Responses are compact on purpose: they are fed to an LLM, so every field costs tokens.
 """
 import hmac
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -22,7 +24,7 @@ from app.api.v1.endpoints.approvals import resolve_and_notify
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.models import (
-    Approval, ApprovalStatus, AuditLog, Customer, LedgerEntry, MovementType, Order, Payment,
+    Approval, ApprovalStatus, AuditLog, Customer, LedgerEntry, MovementType, Order, Organization, Payment,
     WorkflowRun, WorkflowStep,
 )
 from app.services.bi_service import BIService
@@ -78,9 +80,76 @@ async def _pending_approvals(db: AsyncSession) -> List[Dict[str, Any]]:
             "risk_level": a.risk_level,
             "customer_outstanding": cust.outstanding_balance if cust else None,
             "customer_credit_limit": cust.credit_limit if cust else None,
+            "credit_assessment": await _credit_profile(db, cust, order.total_amount if order else 0.0) if cust else None,
             "raised_at": _iso(a.created_at),
         })
     return out
+
+
+async def _credit_profile(db: AsyncSession, c: Customer, new_amount: float = 0.0) -> Dict[str, Any]:
+    """Repayment behaviour from the khata plus a deterministic, explainable recommendation.
+
+    The owner agent presents this; the owner decides. Rules (thresholds are in settings):
+      red flags   - no payment for > CREDIT_STALE_DAYS, repaid < CREDIT_MIN_REPAY_RATIO of last-90-day
+                    credit, projected balance > CREDIT_HARD_CAP_RATIO x limit
+      green flags - >= 2 payments in 90 days and repaid >= 80% of credit taken
+      decision    - 2+ red -> REJECT; 1 red -> ASK_PART_PAYMENT (collect enough now to stay within the
+                    limit); else APPROVE
+    """
+    since = datetime.now(timezone.utc) - timedelta(days=90)
+    sales_90 = (await db.execute(select(func.coalesce(func.sum(LedgerEntry.amount), 0.0)).where(
+        LedgerEntry.customer_id == c.id, LedgerEntry.entry_type == "DEBIT", LedgerEntry.created_at >= since,
+    ))).scalar()
+    pay_rows = (await db.execute(select(Payment.amount, Payment.created_at).where(
+        Payment.customer_id == c.id, Payment.amount > 0, Payment.created_at >= since,
+    ))).all()
+    paid_90 = sum(a for a, _ in pay_rows)
+    last_paid = (await db.execute(select(func.max(Payment.created_at)).where(
+        Payment.customer_id == c.id, Payment.amount > 0))).scalar()
+    history = (await db.execute(
+        select(Approval.status, func.count(Approval.id)).where(
+            Approval.customer_id == c.id, Approval.status != ApprovalStatus.PENDING.value,
+        ).group_by(Approval.status)
+    )).all()
+    past = {s: n for s, n in history}
+
+    projected = c.outstanding_balance + (new_amount or 0.0)
+    repay_ratio = round(paid_90 / sales_90, 2) if sales_90 else None
+    days_idle = _days_since(last_paid)
+    red, green = [], []
+    if days_idle is None or days_idle > settings.CREDIT_STALE_DAYS:
+        red.append(f"no payment in the last {days_idle} days" if days_idle is not None else "no payment on record")
+    if repay_ratio is not None and repay_ratio < settings.CREDIT_MIN_REPAY_RATIO:
+        red.append(f"repaid only {int(repay_ratio * 100)}% of credit taken in 90 days")
+    if c.credit_limit and projected > settings.CREDIT_HARD_CAP_RATIO * c.credit_limit:
+        red.append(f"balance would reach {int(100 * projected / c.credit_limit)}% of the limit")
+    if len(pay_rows) >= 2 and (repay_ratio is None or repay_ratio >= 0.8):
+        green.append(f"{len(pay_rows)} payments in 90 days")
+    if repay_ratio is not None and repay_ratio >= 0.8:
+        green.append(f"repaid {int(repay_ratio * 100)}% of recent credit")
+    if past.get(ApprovalStatus.APPROVED.value):
+        green.append(f"{past[ApprovalStatus.APPROVED.value]} earlier over-limit orders approved")
+
+    over_limit = max(0.0, projected - c.credit_limit)
+    if len(red) >= 2:
+        decision = "REJECT"
+    elif red and over_limit > 0:
+        decision = "ASK_PART_PAYMENT"
+    else:
+        decision = "APPROVE"
+    return {
+        "customer": c.name, "outstanding": c.outstanding_balance, "credit_limit": c.credit_limit,
+        "new_amount": new_amount or 0.0, "projected_balance": round(projected, 2),
+        "credit_taken_90d": round(sales_90, 2), "paid_90d": round(paid_90, 2), "payments_90d": len(pay_rows),
+        "repay_ratio_90d": repay_ratio, "days_since_last_payment": days_idle,
+        "past_owner_decisions": past,
+        "recommendation": {
+            "decision": decision,
+            "collect_now_to_stay_within_limit": round(over_limit, 2) if decision == "ASK_PART_PAYMENT" else 0.0,
+            "red_flags": red, "green_flags": green,
+            "basis": "rule-based on the khata; the owner makes the final call",
+        },
+    }
 
 
 async def _debtors(db: AsyncSession, limit: int) -> List[Dict[str, Any]]:
@@ -143,7 +212,9 @@ async def customer_khata(name: str, db: AsyncSession = Depends(get_db)):
     orders = (await db.execute(
         select(Order).where(Order.customer_id == c.id).order_by(desc(Order.created_at)).limit(5)
     )).scalars().all()
+    org = await db.get(Organization, c.org_id)
     return {
+        "shop_name": org.name if org else None,
         "customer": c.name, "phone": c.phone, "address": c.address,
         "credit_limit": c.credit_limit, "outstanding": c.outstanding_balance,
         "available_credit": max(0.0, c.credit_limit - c.outstanding_balance),
@@ -152,6 +223,54 @@ async def customer_khata(name: str, db: AsyncSession = Depends(get_db)):
         "recent_orders": [{"order_number": o.order_number, "status": o.status, "amount": o.total_amount,
                            "payment_method": o.payment_method, "at": _iso(o.created_at)} for o in orders],
     }
+
+
+@router.get("/customers/{name}/credit-profile")
+async def credit_profile(name: str, amount: float = Query(0.0, ge=0), db: AsyncSession = Depends(get_db)):
+    """Repayment behaviour and a recommendation for extending `amount` more credit."""
+    try:
+        c = await CustomerService.resolve_customer(db, name)
+    except AgentError as e:
+        raise _agent_error(e)
+    return await _credit_profile(db, c, amount)
+
+
+def _whatsapp_number(phone: str) -> Optional[str]:
+    digits = re.sub(r"\D", "", phone or "")
+    if len(digits) == 10:
+        digits = "91" + digits
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = "91" + digits[1:]
+    return digits if len(digits) == 12 and digits.startswith("91") else None
+
+
+class ReminderRequest(BaseModel):
+    message: str = Field(..., min_length=5, max_length=1000)
+    language: Optional[str] = Field(None, max_length=20)
+
+
+@router.post("/customers/{name}/reminder")
+async def payment_reminder(name: str, body: ReminderRequest, db: AsyncSession = Depends(get_db)):
+    """Prepare a WhatsApp payment reminder: returns a click-to-chat link with the owner-approved text and
+    audits it. Nothing is sent automatically - the owner taps the link to send from their own WhatsApp."""
+    try:
+        c = await CustomerService.resolve_customer(db, name)
+    except AgentError as e:
+        raise _agent_error(e)
+    if c.outstanding_balance <= 0:
+        raise HTTPException(409, {"success": False, "error_code": "NOTHING_OUTSTANDING",
+                                  "error": f"{c.name} has no udhaar outstanding."})
+    number = _whatsapp_number(c.phone)
+    if not number:
+        raise HTTPException(409, {"success": False, "error_code": "INVALID_PHONE",
+                                  "error": f"{c.name}'s phone '{c.phone}' is not a valid Indian mobile number."})
+    db.add(AuditLog(entity_name="Customer", entity_id=c.id, action="PAYMENT_REMINDER_PREPARED", actor_type=ACTOR,
+                    actor_id="owner", payload_after={"outstanding": c.outstanding_balance, "language": body.language,
+                                                     "message": body.message}))
+    await db.commit()
+    return {"success": True, "customer": c.name, "outstanding": c.outstanding_balance,
+            "whatsapp_link": f"https://wa.me/{number}?text={quote(body.message)}",
+            "note": "Tap the link to open WhatsApp with the message ready; nothing was sent automatically."}
 
 
 @router.get("/inventory/low-stock")

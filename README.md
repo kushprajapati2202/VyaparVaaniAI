@@ -91,6 +91,7 @@ that was undone):
 | Voice time per transaction (proposal → confirmed) | **10.3 s** vs 95 s manual baseline (assumption) |
 | Gemini cost for the whole session | **₹7.44** (₹13.86 before the cost controls below) → ₹2.5 per executed transaction, ₹3.7 per transaction that stayed completed |
 | Straight-through / owner-approved | 66.7% / 33.3% (by design: one scenario breaches the credit limit) |
+| Re-run 29 Nov 2026 (same suite) | 10/10 pass · avg **1.09 s**, p90 1.38 s · ₹3.73 AI cost per transaction |
 
 The Live API re-bills the whole context (including earlier audio) on every turn, so AI cost per transaction is the
 number that decides unit economics. At ₹2.5–3.7 it is of the same order as the ~₹3 of counter time a transaction costs
@@ -113,11 +114,11 @@ context compression, lean tool results (internal UUIDs stripped), browser noise 
 | Tool & API calling | `backend/app/agent/toolkit.py`: 11 tools over orders, inventory, khata ledger, BI |
 | Multi-step orchestration | propose → read-back → confirm → (approval) → execute → announce; `WorkflowRun/WorkflowStep` persisted |
 | Intelligent decisions | the model picks the tool; deterministic rule engine decides policy (`business_rules/rule_engine.py`) |
-| Exception handling | `MULTIPLE_MATCHES`, `CUSTOMER_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `MISSING_INFORMATION`, `INSUFFICIENT_STOCK`, `POSSIBLE_DUPLICATE`, `report_unclear_input` for noisy / low-confidence speech |
+| Exception handling | `MULTIPLE_MATCHES` (flagged whether the model proposes or searches first), `CUSTOMER_NOT_FOUND`, `PRODUCT_NOT_FOUND`, `MISSING_INFORMATION`, `INSUFFICIENT_STOCK`, `POSSIBLE_DUPLICATE`, `report_unclear_input` for noisy / low-confidence speech |
 | Human-in-the-loop | spoken confirmation for every write; owner Approval Center for credit / amount policy; decision pushed back and spoken |
 | Transaction safety | nothing written before "yes"; idempotent confirm; duplicate guard; voice undo (stock + ledger reversal) |
 | Workflow visibility | Agent activity timeline, live parchi, latency & cost badges, audit log, Analytics page |
-| Gemini Enterprise | `enterprise_agent/vyaparvaani_owner/`: ADK `Agent` on Agent Engine, registered in Gemini Enterprise; briefing, approvals (announced at the counter), udhaar, restock, voice audit trail |
+| Gemini Enterprise | `enterprise_agent/vyaparvaani_owner/`: ADK `Agent` on Agent Engine, registered in Gemini Enterprise; briefing, approvals with an explainable credit assessment (announced at the counter), Gujarati/Hindi WhatsApp udhaar reminders, restock, voice audit trail. Owner confirmation enforced in code by a `before_tool_callback` (`safety.py`), not just the prompt |
 | Acoustic & field resilience | browser AEC + noise suppression, echo guard, low start-of-speech sensitivity, session resumption on network drops, typed fallback, degraded mode (Gemini text / rule-based + browser STT + edge-tts) |
 
 ---

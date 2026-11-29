@@ -59,7 +59,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = () => {
         <Kpi icon={<Hand className="w-4 h-4" />} label="Straight-through automation" value={fmt(m?.automation_rate_percent, '%')}
           sub={`${fmt(m?.human_touch_rate_percent, '%')} routed to owner approval (${fmt(m?.approvals_required)})`} tone="text-emerald-400" />
         <Kpi icon={<Gauge className="w-4 h-4" />} label="Voice response latency" value={fmt(m?.avg_response_latency_ms, ' ms')}
-          sub={`p90 ${fmt(m?.p90_response_latency_ms, ' ms')} · tools avg ${fmt(m?.avg_tool_latency_ms, ' ms')}`} tone="text-cyan-300" />
+          sub={`p90 ${fmt(m?.p90_response_latency_ms, ' ms')} · conversational ${fmt(m?.response_latency_by_kind?.direct.avg_ms, ' ms')} · with shop-system tools ${fmt(m?.response_latency_by_kind?.tool.avg_ms, ' ms')} (tool exec ${fmt(m?.avg_tool_latency_ms, ' ms')})`} tone="text-cyan-300" />
         <Kpi icon={<ShieldAlert className="w-4 h-4" />} label="Exceptions caught before writing" value={fmt(m?.exceptions_caught)}
           sub={`${fmt(m?.corrections_handled)} spoken corrections handled`} tone="text-amber-300" />
       </div>

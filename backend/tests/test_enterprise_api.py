@@ -122,6 +122,7 @@ async def test_restock_and_customer_lookup(client):
 
     k = await client.get("/api/v1/enterprise/customers/Rahul", headers=AUTH)
     assert k.status_code == 200 and k.json()["customer"].startswith("Rahul")
+    assert k.json()["shop_name"]  # owner agent signs reminders with it
     missing = await client.get("/api/v1/enterprise/customers/Zzyzx", headers=AUTH)
     assert missing.status_code == 404
     assert missing.json()["detail"]["error_code"] == "CUSTOMER_NOT_FOUND"
@@ -134,3 +135,44 @@ async def test_low_stock_and_activity_shapes(client):
     act = await client.get("/api/v1/enterprise/activity?limit=5", headers=AUTH)
     assert act.status_code == 200 and "workflow_runs" in act.json()
     assert (await client.get("/api/v1/enterprise/impact", headers=AUTH)).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_pending_approval_carries_explainable_credit_assessment(client, db):
+    order = await _order_needing_approval(db)
+    pending = (await client.get("/api/v1/enterprise/approvals", headers=AUTH)).json()["pending_approvals"]
+    a = pending[0]["credit_assessment"]
+    assert a["customer"] == "Amit Shah" and a["new_amount"] == order["total_amount"]
+    assert a["projected_balance"] == a["outstanding"] + order["total_amount"]
+    rec = a["recommendation"]
+    assert rec["decision"] in ("APPROVE", "ASK_PART_PAYMENT", "REJECT")
+    assert rec["red_flags"] or rec["green_flags"]  # every recommendation is explained
+    if rec["decision"] == "ASK_PART_PAYMENT":
+        assert rec["collect_now_to_stay_within_limit"] == round(a["projected_balance"] - a["credit_limit"], 2)
+
+
+@pytest.mark.asyncio
+async def test_credit_profile_flags_a_customer_who_never_pays(client, db):
+    from app.models.models import Customer
+    c = (await db.execute(select(Customer).where(Customer.name == "Amit Shah"))).scalar_one()
+    from app.models.models import Payment
+    for p in (await db.execute(select(Payment).where(Payment.customer_id == c.id))).scalars().all():
+        await db.delete(p)
+    await db.commit()
+    r = await client.get("/api/v1/enterprise/customers/Amit/credit-profile?amount=20000", headers=AUTH)
+    assert r.status_code == 200, r.text
+    rec = r.json()["recommendation"]
+    assert rec["decision"] == "REJECT"  # no payment history + balance far past 1.5x limit
+    assert len(rec["red_flags"]) >= 2
+
+
+@pytest.mark.asyncio
+async def test_payment_reminder_returns_whatsapp_link_and_audits(client, db):
+    msg = "Amitbhai, khata ma ₹7,500 baaki chhe. Anukulta e chukvi aapjo. - Shree Ganesh Kirana"
+    r = await client.post("/api/v1/enterprise/customers/Amit/reminder", headers=AUTH,
+                          json={"message": msg, "language": "gu"})
+    assert r.status_code == 200, r.text
+    link = r.json()["whatsapp_link"]
+    assert link.startswith("https://wa.me/919825098765?text=") and "%E2%82%B9" in link  # ₹ url-encoded
+    audit = (await db.execute(select(AuditLog).where(AuditLog.action == "PAYMENT_REMINDER_PREPARED"))).scalars().all()
+    assert len(audit) == 1 and audit[0].actor_type == "GEMINI_ENTERPRISE_AGENT"

@@ -207,6 +207,18 @@ async def test_audit_trail_and_impact_metrics(kit, factory):
 
 
 @pytest.mark.asyncio
+async def test_ambiguous_search_is_flagged_whichever_tool_the_model_uses(kit, factory):
+    r = await kit.execute("search_customer", {"query": "Kiran"})
+    assert r["success"] and r["ambiguous"] and len(r["customers"]) == 2
+    assert any(e["type"] == "exception" and e["code"] == "MULTIPLE_MATCHES" for e in kit.events)
+    one = await kit.execute("search_customer", {"query": "Rahul"})
+    assert "ambiguous" not in one
+    async with factory() as db:
+        m = await BIService.get_impact_metrics(db)
+    assert m["exceptions_by_code"] == {"MULTIPLE_MATCHES": 1}
+
+
+@pytest.mark.asyncio
 async def test_money_protected_metrics(kit, factory):
     # credit sale that stands
     r = await kit.execute("propose_order", {"customer_name": "Rahul", "items": [{"product_name": "Rice", "quantity": 2}]})
