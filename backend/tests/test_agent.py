@@ -207,6 +207,37 @@ async def test_audit_trail_and_impact_metrics(kit, factory):
 
 
 @pytest.mark.asyncio
+async def test_money_protected_metrics(kit, factory):
+    # credit sale that stands
+    r = await kit.execute("propose_order", {"customer_name": "Rahul", "items": [{"product_name": "Rice", "quantity": 2}]})
+    await kit.execute("confirm_action", {})
+    # payment undone (excluded), then a different payment that stands
+    await kit.execute("propose_payment", {"customer_name": "Mahesh Provision Store", "amount": 2000, "mode": "UPI"})
+    await kit.execute("confirm_action", {})
+    await kit.execute("undo_last_action", {"reason": "galti"})
+    await kit.execute("propose_payment", {"customer_name": "Mahesh Provision Store", "amount": 500, "mode": "CASH"})
+    await kit.execute("confirm_action", {})
+    # out-of-policy order withdrawn by the shopkeeper (not "blocked"), then re-sent and rejected by the owner
+    await kit.execute("propose_order", {"customer_name": "Amit", "items": [{"product_name": "Rice", "quantity": 50}]})
+    await kit.execute("confirm_action", {})
+    await kit.execute("undo_last_action", {})
+    breach = await kit.execute("propose_order", {"customer_name": "Amit", "items": [{"product_name": "Rice", "quantity": 50}]})
+    c = await kit.execute("confirm_action", {})
+    async with factory() as db:
+        await ApprovalService.resolve_approval(db, c["approval_id"], False, "too much udhaar")
+        await db.commit()
+        m = await BIService.get_impact_metrics(db)
+
+    assert m["khata_credit_sales_inr"] == r["total_amount"]
+    assert m["khata_payments_inr"] == 500
+    assert m["khata_value_captured_inr"] == r["total_amount"] + 500
+    assert m["credit_held_count"] == 1
+    assert m["credit_held_for_owner_inr"] == m["credit_blocked_inr"] == breach["total_amount"]
+    assert m["credit_approved_inr"] == 0
+    assert m["missed_entry_value_avoided_inr"] is None  # field-study rate not set
+
+
+@pytest.mark.asyncio
 async def test_rule_based_fallback_brain(kit, factory):
     brain = RuleBasedBrain(kit)
     reply = await brain.respond("રાહુલને 10 કિલો ચોખા આપો")

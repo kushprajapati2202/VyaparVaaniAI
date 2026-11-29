@@ -155,5 +155,13 @@ export interface ImpactMetrics {
   cost_per_transaction_inr: number | null;
   subscription_price_inr: number;
   breakeven_txns_per_month: number | null;
+  khata_value_captured_inr: number;
+  khata_credit_sales_inr: number;
+  khata_payments_inr: number;
+  credit_held_for_owner_inr: number;
+  credit_held_count: number;
+  credit_approved_inr: number;
+  credit_blocked_inr: number;
+  missed_entry_value_avoided_inr: number | null;
   assumptions: Record<string, number | string>;
 }

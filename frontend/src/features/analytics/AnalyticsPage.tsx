@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Gauge, Hand, IndianRupee, Languages, ShieldAlert, Timer, RefreshCw } from 'lucide-react';
+import { BarChart3, Gauge, Hand, IndianRupee, Languages, ShieldAlert, ShieldCheck, Timer, RefreshCw } from 'lucide-react';
 import { DailyMetrics, ImpactMetrics } from '../../types';
 import { api } from '../../services/api';
 
@@ -64,6 +64,27 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = () => {
           sub={`${fmt(m?.corrections_handled)} spoken corrections handled`} tone="text-amber-300" />
       </div>
 
+      {/* Money protected: the headline ROI, read from the ledger */}
+      <div className="p-5 sm:p-6 rounded-3xl bg-surface border border-emerald-500/30 space-y-4">
+        <div>
+          <h2 className="text-sm font-bold text-white flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-emerald-400" />Money protected</h2>
+          <p className="text-[11px] text-slate-500 mt-1">Read from the khata and approvals tables. Undone orders, reversed payments and orders the shopkeeper withdrew are excluded.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <Money label="Khata entries captured by voice" value={m?.khata_value_captured_inr}
+            sub={`₹${fmt(m?.khata_credit_sales_inr)} udhaar sales · ₹${fmt(m?.khata_payments_inr)} payments, none left to memory`} tone="text-emerald-400" />
+          <Money label="Out-of-policy credit stopped for owner" value={m?.credit_held_for_owner_inr}
+            sub={`${fmt(m?.credit_held_count)} orders · ₹${fmt(m?.credit_approved_inr)} approved by owner`} tone="text-amber-300" />
+          <Money label="Credit blocked (owner rejected)" value={m?.credit_blocked_inr}
+            sub="Udhaar that never left the shop" tone="text-rose-300" />
+        </div>
+        <p className="text-xs text-slate-300 border-t border-border/60 pt-3">
+          {m?.missed_entry_value_avoided_inr != null
+            ? <>At the measured manual miss rate of {m.assumptions?.manual_missed_entry_percent}%, about <b className="text-emerald-400">₹{fmt(m.missed_entry_value_avoided_inr)}</b> would have gone unrecorded on paper, against ₹{fmt(m.total_ai_cost_inr)} of AI cost.</>
+            : <>Missed-entry savings appear here once <span className="font-mono">MANUAL_MISSED_ENTRY_PERCENT</span> is set from the field study.</>}
+        </p>
+      </div>
+
       {/* Time & money */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="p-5 sm:p-6 rounded-3xl bg-surface border border-border space-y-4">
@@ -110,6 +131,14 @@ const Kpi: React.FC<{ icon: React.ReactNode; label: string; value: string; sub: 
   <div className="p-4 sm:p-5 rounded-3xl bg-surface border border-border">
     <div className="text-[11px] font-semibold text-slate-400 mb-1 flex items-center gap-1.5">{icon}{label}</div>
     <div className={`text-2xl sm:text-3xl font-display font-bold ${tone}`}>{value}</div>
+    <p className="text-[11px] text-slate-500 mt-1.5">{sub}</p>
+  </div>
+);
+
+const Money: React.FC<{ label: string; value: number | null | undefined; sub: string; tone: string }> = ({ label, value, sub, tone }) => (
+  <div className="p-4 rounded-2xl bg-background/60 border border-border/60">
+    <div className="text-[11px] font-semibold text-slate-400 mb-1">{label}</div>
+    <div className={`text-2xl font-display font-bold ${tone}`}>₹{fmt(value ?? 0)}</div>
     <p className="text-[11px] text-slate-500 mt-1.5">{sub}</p>
   </div>
 );

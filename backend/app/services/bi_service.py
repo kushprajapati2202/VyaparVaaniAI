@@ -100,6 +100,7 @@ class BIService:
         cost_per_txn = round(ai_cost_inr / completed, 2) if completed else None
         tool_lat = (await db.execute(select(func.avg(AgentToolCall.latency_ms)))).scalar()
         sessions = (await db.execute(select(func.count(VoiceSession.id)))).scalar() or 0
+        protected = await BIService._money_protected(db)
 
         return {
             "voice_sessions": int(sessions),
@@ -125,12 +126,60 @@ class BIService:
             "cost_per_transaction_inr": cost_per_txn,
             "subscription_price_inr": settings.SUBSCRIPTION_PRICE_INR_PER_MONTH,
             "breakeven_txns_per_month": int(settings.SUBSCRIPTION_PRICE_INR_PER_MONTH / cost_per_txn) if cost_per_txn else None,
+            **protected,
             "assumptions": {
                 "manual_seconds_per_txn": manual,
+                "manual_missed_entry_percent": settings.MANUAL_MISSED_ENTRY_PERCENT,
                 "operator_cost_per_hour_inr": settings.OPERATOR_COST_PER_HOUR_INR,
                 "usd_to_inr": settings.USD_TO_INR,
                 "live_model": settings.GEMINI_LIVE_MODEL,
                 "price_input_audio_usd_per_m": settings.LIVE_PRICE_INPUT_AUDIO_PER_M,
                 "price_output_audio_usd_per_m": settings.LIVE_PRICE_OUTPUT_AUDIO_PER_M,
             },
+        }
+
+    @staticmethod
+    async def _money_protected(db: AsyncSession) -> dict:
+        """Rupee value the agent protected, read from the ledger itself (not from agent self-reports).
+
+        * khata_value_captured_inr: credit sales + payments that the voice agent wrote to the khata and
+          that still stand (undone orders / reversed payments excluded).
+        * credit_held_for_owner_inr: out-of-policy orders the rule engine stopped and routed to the owner.
+        * credit_blocked_inr: of those, the amount the owner rejected - credit that never left the shop.
+          Orders the shopkeeper withdrew via "undo" are not counted as blocked.
+        * missed_entry_value_avoided_inr: captured value x the manual missed-entry rate. The rate is a
+          field-study input (MANUAL_MISSED_ENTRY_PERCENT); 0 means not measured yet and gives None.
+        """
+        live = [OrderStatus.CONFIRMED.value, OrderStatus.DISPATCHED.value, OrderStatus.DELIVERED.value]
+        credit_sales = (await db.execute(select(func.sum(Order.total_amount)).where(
+            Order.voice_session_id.isnot(None), Order.payment_method == "CREDIT", Order.status.in_(live),
+        ))).scalar() or 0.0
+
+        voice_payments = (await db.execute(select(Payment.id, Payment.amount).where(
+            Payment.notes.like("Voice session%")))).all()
+        reversed_refs = {r for (r,) in (await db.execute(select(Payment.payment_ref).where(
+            Payment.payment_ref.like("REV-%")))).all()}
+        payments = sum(a for pid, a in voice_payments if f"REV-{pid[:8]}" not in reversed_refs)
+
+        rows = (await db.execute(
+            select(Approval.status, Approval.approver_notes, Order.total_amount)
+            .join(Order, Approval.order_id == Order.id)
+        )).all()
+        withdrawn = lambda notes: (notes or "").startswith("Withdrawn")
+        held = [(s, amt) for s, notes, amt in rows if not withdrawn(notes)]
+        held_total = sum(amt for _, amt in held)
+        blocked = sum(amt for s, amt in held if s == ApprovalStatus.REJECTED.value)
+        approved = sum(amt for s, amt in held if s == ApprovalStatus.APPROVED.value)
+
+        captured = float(credit_sales + payments)
+        rate = settings.MANUAL_MISSED_ENTRY_PERCENT
+        return {
+            "khata_value_captured_inr": round(captured, 2),
+            "khata_credit_sales_inr": round(float(credit_sales), 2),
+            "khata_payments_inr": round(float(payments), 2),
+            "credit_held_for_owner_inr": round(float(held_total), 2),
+            "credit_held_count": len(held),
+            "credit_approved_inr": round(float(approved), 2),
+            "credit_blocked_inr": round(float(blocked), 2),
+            "missed_entry_value_avoided_inr": round(captured * rate / 100, 2) if rate > 0 else None,
         }

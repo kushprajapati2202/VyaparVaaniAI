@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # ROI / unit economics assumptions (override per deployment)
     MANUAL_SECONDS_PER_TRANSACTION: float = 95.0   # pen-and-khata + billing software entry
     OPERATOR_COST_PER_HOUR_INR: float = 120.0
+    # Share of khata entries a shop misses when writing by hand. Fill from the field study
+    # (docs/FIELD_STUDY_KIT.md); 0 = not measured, and the Analytics page says so.
+    MANUAL_MISSED_ENTRY_PERCENT: float = 0.0
     USD_TO_INR: float = 84.0
     # gemini-3.8-live paid-tier USD per 1M tokens (Gemini pricing page, Nov 2026)
     LIVE_PRICE_INPUT_AUDIO_PER_M: float = 3.00

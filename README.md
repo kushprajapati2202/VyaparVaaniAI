@@ -62,6 +62,15 @@ Everything the agent does is streamed to the UI: tool calls with latency, workfl
 **human checkpoint** (spoken confirmation, owner approval) on the *Agent activity* timeline, plus a live parchi (bill slip).
 
 ### Commercial viability (measured, see Analytics page → `/api/v1/bi/impact`)
+The business case is **money protected**, not labour saved. The Analytics page computes it from the ledger:
+
+| Money protected | How it is measured |
+|---|---|
+| Khata entries captured by voice (₹) | voice credit sales still standing + voice payments not reversed |
+| Out-of-policy credit stopped for owner (₹) | order value the rule engine routed to approval (shopkeeper withdrawals excluded) |
+| Credit blocked (₹) | the part of that the owner rejected |
+| Missed-entry value avoided (₹) | captured value × manual missed-entry rate from the field study (`MANUAL_MISSED_ENTRY_PERCENT`, [docs/FIELD_STUDY_KIT.md](docs/FIELD_STUDY_KIT.md)) |
+
 | Metric | How it is measured |
 |---|---|
 | Transactions completed, orders vs payments, undone | `SessionMetric` rows written by the agent |
