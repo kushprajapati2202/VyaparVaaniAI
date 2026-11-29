@@ -124,6 +124,7 @@ register_agent() {
   local app="${GE_APP_ID:?set GE_APP_ID (Gemini Enterprise app ID)}"
   local engine_id; engine_id="$(cat "$STATE/agent_engine_id")"
   local host="https://${GE_LOCATION}-discoveryengine.googleapis.com"
+  [[ "$GE_LOCATION" == global ]] && host="https://discoveryengine.googleapis.com"  # global has no regional prefix
 
   echo "==> Registering Owner Agent in Gemini Enterprise app '$app'"
   curl -sS -X POST \
@@ -142,6 +143,10 @@ register_agent() {
 }
 EOF
   echo
+  if grep -q '"error"' "$STATE/ge_register.json"; then
+    echo "==> Registration FAILED (see above). Common cause: your user has no active Gemini Enterprise license yet."
+    exit 1
+  fi
   echo "==> Done. Open Gemini Enterprise > Agents > 'VyaparVaani Owner Agent'."
   echo "    If this call fails, register in the console: Gemini Enterprise > your app > Agents > Add agent >"
   echo "    'Custom agent via Agent Runtime' > resource: projects/$PROJECT_ID/locations/$AGENT_REGION/reasoningEngines/$engine_id"
