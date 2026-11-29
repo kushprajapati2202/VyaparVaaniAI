@@ -21,6 +21,11 @@ GE_LOCATION="${GE_LOCATION:-global}"             # Gemini Enterprise app locatio
 SERVICE="${SERVICE:-vyaparvaani}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STATE="$ROOT/.deploy_state"; mkdir -p "$STATE"
+# Prefixed names: never collide with other apps' secrets / accounts in a shared project
+TOKEN_SECRET="VYAPARVAANI_AGENT_TOKEN"
+KEY_SECRET="VYAPARVAANI_GEMINI_API_KEY"
+RUN_SA="${SERVICE}-run@${PROJECT_ID}.iam.gserviceaccount.com"
+MIN_INSTANCES="${MIN_INSTANCES:-0}"              # 0 = scale to zero when idle; 1 while recording / on demo day
 
 gcloud config set project "$PROJECT_ID" >/dev/null
 
@@ -31,10 +36,15 @@ ensure_secret() {  # name value
 }
 
 agent_token() {
-  if ! gcloud secrets describe ENTERPRISE_AGENT_TOKEN >/dev/null 2>&1; then
-    ensure_secret ENTERPRISE_AGENT_TOKEN "$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')"
+  if ! gcloud secrets describe "$TOKEN_SECRET" >/dev/null 2>&1; then
+    ensure_secret "$TOKEN_SECRET" "$(python3 -c 'import secrets;print(secrets.token_urlsafe(32))')"
   fi
-  gcloud secrets versions access latest --secret=ENTERPRISE_AGENT_TOKEN
+  gcloud secrets versions access latest --secret="$TOKEN_SECRET"
+}
+
+grant_secret() {  # least privilege: the runtime account can read only VyaparVaani's own secrets
+  gcloud secrets add-iam-policy-binding "$1" --member="serviceAccount:$RUN_SA" \
+    --role=roles/secretmanager.secretAccessor --condition=None >/dev/null
 }
 
 deploy_backend() {
@@ -43,19 +53,21 @@ deploy_backend() {
     secretmanager.googleapis.com aiplatform.googleapis.com discoveryengine.googleapis.com
 
   agent_token >/dev/null
-  local sa num
-  num="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
-  sa="${num}-compute@developer.gserviceaccount.com"
-  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$sa" \
-    --role=roles/secretmanager.secretAccessor --condition=None >/dev/null
-  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$sa" \
+  # Dedicated runtime identity, not the project's default compute account (other apps may share the project)
+  if ! gcloud iam service-accounts describe "$RUN_SA" >/dev/null 2>&1; then
+    gcloud iam service-accounts create "${SERVICE}-run" --display-name "VyaparVaani Cloud Run runtime"
+    sleep 15  # a new service account takes a few seconds to reach IAM
+  fi
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:$RUN_SA" \
     --role=roles/aiplatform.user --condition=None >/dev/null
+  grant_secret "$TOKEN_SECRET"
 
-  local secrets="ENTERPRISE_AGENT_TOKEN=ENTERPRISE_AGENT_TOKEN:latest"
+  local secrets="ENTERPRISE_AGENT_TOKEN=${TOKEN_SECRET}:latest"
   local envs="ENVIRONMENT=production,DEBUG=False,GEMINI_LIVE_MODEL=${GEMINI_LIVE_MODEL:-gemini-3.8-live}"
   if [[ -n "${GEMINI_API_KEY:-}" ]]; then
-    ensure_secret GEMINI_API_KEY "$GEMINI_API_KEY"
-    secrets+=",GEMINI_API_KEY=GEMINI_API_KEY:latest"
+    ensure_secret "$KEY_SECRET" "$GEMINI_API_KEY"
+    grant_secret "$KEY_SECRET"
+    secrets+=",GEMINI_API_KEY=${KEY_SECRET}:latest"
   else
     envs+=",GOOGLE_GENAI_USE_VERTEXAI=True,GOOGLE_CLOUD_PROJECT=$PROJECT_ID,GOOGLE_CLOUD_LOCATION=$AGENT_REGION"
   fi
@@ -63,7 +75,8 @@ deploy_backend() {
   echo "==> Deploying Cloud Run service '$SERVICE' to $RUN_REGION"
   # --max-instances 1: the approval event bus (counter <-> owner) is in-process.
   gcloud run deploy "$SERVICE" --source "$ROOT" --region "$RUN_REGION" --allow-unauthenticated \
-    --timeout 3600 --session-affinity --min-instances 1 --max-instances 1 --memory 1Gi \
+    --service-account "$RUN_SA" \
+    --timeout 3600 --session-affinity --min-instances "$MIN_INSTANCES" --max-instances 1 --memory 1Gi \
     --set-env-vars "$envs" --set-secrets "$secrets"
 
   gcloud run services describe "$SERVICE" --region "$RUN_REGION" --format='value(status.url)' > "$STATE/backend_url"
@@ -80,14 +93,22 @@ GOOGLE_GENAI_USE_VERTEXAI=True
 GOOGLE_CLOUD_PROJECT=$PROJECT_ID
 GOOGLE_CLOUD_LOCATION=$AGENT_REGION
 OWNER_AGENT_MODEL=${OWNER_AGENT_MODEL:-gemini-3.5-flash}
+OWNER_AGENT_MODEL_LOCATION=${OWNER_AGENT_MODEL_LOCATION:-global}
 VYAPARVAANI_API_URL=$url
 VYAPARVAANI_AGENT_TOKEN=$(agent_token)
 EOF
 
   echo "==> Deploying Owner Agent to Vertex AI Agent Engine ($AGENT_REGION)"
   cd "$ROOT/enterprise_agent"
-  [[ -d .venv ]] || { python3 -m venv .venv; .venv/bin/pip install -q -r requirements.txt; }
-  local adk=".venv/bin/adk"; [[ -x "$adk" ]] || adk=".venv/Scripts/adk"
+  # A Windows .venv can't run under Linux/WSL: there, use a Linux venv in $HOME instead.
+  local venv="${ADK_VENV:-.venv}"
+  if [[ -z "${ADK_VENV:-}" && "$(uname -s)" == Linux && ! -x .venv/bin/python ]]; then
+    venv="$HOME/.venvs/vyaparvaani-adk"
+  fi
+  if [[ ! -x "$venv/bin/adk" && ! -x "$venv/Scripts/adk.exe" ]]; then
+    python3 -m venv "$venv" && "$venv/bin/pip" install -q -r requirements.txt
+  fi
+  local adk="$venv/bin/adk"; [[ -x "$adk" ]] || adk="$venv/Scripts/adk.exe"
   local args=(--project "$PROJECT_ID" --region "$AGENT_REGION" --display_name "VyaparVaani Owner Agent"
               --description "Owner back-office agent: briefing, credit approvals, udhaar, restock, voice audit"
               --otel_to_cloud)

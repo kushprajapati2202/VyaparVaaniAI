@@ -1,0 +1,18 @@
+# Upload for `gcloud run deploy --source`: only what the Dockerfile needs. Never secrets or local data.
+.git/
+.gitignore
+.env
+.env.*
+*.env
+!.env.example
+**/node_modules/
+**/.venv/
+**/__pycache__/
+*.db
+*.sqlite3
+.deploy_state/
+docs/
+enterprise_agent/
+infrastructure/
+frontend/dist/
+backend/tests/

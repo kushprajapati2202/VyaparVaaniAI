@@ -11,6 +11,7 @@ Two agents, one system of record:
 import os
 
 from google.adk.agents import Agent
+from google.adk.models.google_llm import Gemini
 from google.genai import types
 
 from . import tools
@@ -55,9 +56,17 @@ Style: reply in the owner's language (English, Hindi, Gujarati, Hinglish). Be br
 amounts as ₹12,500, short bullet lists or small tables, no filler.
 """.strip()
 
+MODEL_NAME = os.environ.get("OWNER_AGENT_MODEL", "gemini-3.5-flash")
+if os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in ("1", "true"):
+    # Agent Engine runs in a region (us-central1), but current Gemini models are served on Vertex's
+    # `global` endpoint. Point only the model client there; the agent's runtime stays regional.
+    MODEL = Gemini(model=MODEL_NAME, client_kwargs={"location": os.environ.get("OWNER_AGENT_MODEL_LOCATION", "global")})
+else:
+    MODEL = MODEL_NAME  # Google AI Studio key (local dev)
+
 root_agent = Agent(
     name="vyaparvaani_owner",
-    model=os.environ.get("OWNER_AGENT_MODEL", "gemini-3.5-flash"),
+    model=MODEL,
     description=("Owner's back-office agent for VyaparVaani: daily shop briefing, approve or reject credit orders "
                  "escalated by the counter voice agent, udhaar collections, low-stock reorder and restock, "
                  "and an audit trail of every voice transaction."),

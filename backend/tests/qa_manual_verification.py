@@ -1,6 +1,7 @@
 """Live end-to-end QA against a RUNNING backend with a real Gemini Live session.
 
     python tests/qa_manual_verification.py            # backend on http://127.0.0.1:8000
+    VV_BASE_URL=https://<cloud-run-url> python tests/qa_manual_verification.py   # deployed service
 
 Typed utterances are sent over the same WebSocket the microphone uses; Gemini decides which
 tools to call. Assertions check tool calls, agent events and database state (not exact wording,
@@ -8,15 +9,16 @@ which a generative model varies).
 """
 import asyncio
 import json
+import os
 import sys
 import time
 
 import httpx
 import websockets
 
-BASE = "http://127.0.0.1:8000"
+BASE = os.environ.get("VV_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 API = f"{BASE}/api/v1"
-WS_URL = "ws://127.0.0.1:8000/api/v1/voice/live"
+WS_URL = BASE.replace("https://", "wss://").replace("http://", "ws://") + "/api/v1/voice/live"
 
 
 class Counter:

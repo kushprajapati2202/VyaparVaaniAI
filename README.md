@@ -10,6 +10,19 @@
 > Agent Engine). It gives the day's briefing, decides the credit orders the counter agent escalated (the decision is
 > spoken at the counter seconds later), chases udhaar and audits every voice transaction.
 
+### Live deployment (Google Cloud)
+| Component | Where |
+|---|---|
+| Counter app + API + Gemini Live WebSocket | **https://vyaparvaani-4zj7fv2fpa-el.a.run.app** (Cloud Run, asia-south1, Gemini Live via **Vertex AI**) |
+| Owner agent | Vertex AI **Agent Engine**, `us-central1`, `reasoningEngines/1533734333230088192` (Google ADK; model on Vertex `global`) |
+
+Verified 29 Nov 2026:
+- The live E2E suite passes **10/10** against the Cloud Run URL (`VV_BASE_URL=<url> python tests/qa_manual_verification.py`).
+- The deployed owner agent answers through Agent Engine using the same backend: briefing, credit recommendation.
+
+The service scales to zero when idle, so the first request after a pause takes a few seconds, and the demo SQLite
+database re-seeds on a cold start. Set `MIN_INSTANCES=1` while recording.
+
 ---
 
 ## 1. Submission summary
