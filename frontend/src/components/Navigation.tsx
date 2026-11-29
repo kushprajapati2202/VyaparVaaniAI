@@ -9,6 +9,7 @@ interface NavigationProps {
   pendingApprovalsCount: number;
   currentLanguage: string;
   setCurrentLanguage: (lang: string) => void;
+  voiceMode?: string;
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
@@ -16,7 +17,8 @@ export const Navigation: React.FC<NavigationProps> = ({
   setActiveTab,
   pendingApprovalsCount,
   currentLanguage,
-  setCurrentLanguage
+  setCurrentLanguage,
+  voiceMode,
 }) => {
   const navItems = [
     { id: 'voice', label: 'Voice Counter', icon: Mic, isHero: true },
@@ -79,7 +81,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                 >
                   <Icon className={`w-3.5 h-3.5 ${isActive && item.isHero ? 'text-slate-950' : ''}`} />
                   <span>{item.label}</span>
-                  {item.badge !== null && (
+                  {item.badge != null && item.badge > 0 && (
                     <span className="w-4 h-4 rounded-full bg-danger text-white text-[10px] font-black flex items-center justify-center animate-pulse">
                       {item.badge}
                     </span>
@@ -108,10 +110,20 @@ export const Navigation: React.FC<NavigationProps> = ({
             </div>
 
             {/* Gemini Live connection indicator */}
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="font-mono text-[11px] tracking-tight">Gemini Live</span>
-            </div>
+            {(() => {
+              // Reflects the real counter session (was a hard-coded green "Gemini Live")
+              const s = {
+                live: { t: 'Gemini Live', c: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400', d: 'bg-emerald-400 animate-pulse' },
+                fallback: { t: 'Fallback mode', c: 'bg-amber-500/10 border-amber-500/20 text-amber-300', d: 'bg-amber-400' },
+                offline: { t: 'Reconnecting…', c: 'bg-rose-500/10 border-rose-500/20 text-rose-300', d: 'bg-rose-400' },
+              }[voiceMode as 'live' | 'fallback' | 'offline'] ?? { t: 'Connecting…', c: 'bg-slate-700/40 border-border text-slate-300', d: 'bg-slate-400' };
+              return (
+                <div className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium ${s.c}`} title="Counter voice agent connection">
+                  <span className={`w-2 h-2 rounded-full ${s.d}`} />
+                  <span className="font-mono text-[11px] tracking-tight">{s.t}</span>
+                </div>
+              );
+            })()}
 
           </div>
 
@@ -132,7 +144,7 @@ export const Navigation: React.FC<NavigationProps> = ({
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{item.label}</span>
-                {item.badge !== null && (
+                {item.badge != null && item.badge > 0 && (
                   <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-danger text-white font-bold">
                     {item.badge}
                   </span>
@@ -166,7 +178,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                 <Icon className="w-4 h-4" />
               )}
               <span className="text-[10px] tracking-tight">{item.label.split(' ')[0]}</span>
-              {item.badge !== null && (
+              {item.badge != null && item.badge > 0 && (
                 <span className="absolute top-0 right-1 w-3.5 h-3.5 rounded-full bg-danger text-white text-[9px] font-black flex items-center justify-center">
                   {item.badge}
                 </span>

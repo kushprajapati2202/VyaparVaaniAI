@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ShieldAlert, CheckCircle2, XCircle, AlertTriangle, User, Calendar, FileText, Check } from 'lucide-react';
 import { Approval } from '../../types';
 import { api } from '../../services/api';
+import { serverTime } from '../../utils/time';
 
 interface ApprovalCenterProps {
   approvals: Approval[];
@@ -91,22 +92,29 @@ export const ApprovalCenter: React.FC<ApprovalCenterProps> = ({ approvals, onRef
 
             {/* Context Policy Comparison Card */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              {/* Everything here comes from the approval itself (was partly hard-coded to one demo customer) */}
               <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-400">Merchant / Customer</span>
-                <span className="font-bold text-white text-sm block">{appr.customer_name || 'Amit Shah'}</span>
-                <span className="text-[11px] text-slate-500">Retailer Account</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400">Customer</span>
+                <span className="font-bold text-white text-sm block">{appr.customer_name || 'Unknown customer'}</span>
+                <span className="text-[11px] text-slate-500">{appr.action_payload?.order_number ?? 'No order number'}</span>
               </div>
 
               <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-400">Credit Policy Violation</span>
-                <span className="font-bold text-amber-400 text-sm block">Limit: ₹10,000.00</span>
-                <span className="text-[11px] text-slate-500">Projected: ₹10,500 (105% Utilized)</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400">Order to approve</span>
+                <span className="font-bold text-amber-400 text-sm block">
+                  {appr.action_payload?.total != null ? `₹${Number(appr.action_payload.total).toLocaleString('en-IN')}` : '-'}
+                </span>
+                <span className="text-[11px] text-slate-400 block">
+                  {(appr.action_payload?.items ?? []).map((i: any) => `${i.quantity} ${i.unit} ${i.product_name}`).join(', ') || 'No item details'}
+                </span>
               </div>
 
               <div className="p-4 rounded-2xl bg-card border border-border space-y-1">
-                <span className="text-[10px] uppercase font-bold text-slate-400">Initiating Channel</span>
-                <span className="font-bold text-primary text-sm block">Gemini Live Voice Session</span>
-                <span className="text-[11px] text-slate-500">Paused before DB commit</span>
+                <span className="text-[10px] uppercase font-bold text-slate-400">Raised by</span>
+                <span className="font-bold text-primary text-sm block">
+                  {appr.action_payload?.voice_session_id ? 'Voice counter (Gemini Live)' : 'Dashboard / API'}
+                </span>
+                <span className="text-[11px] text-slate-500">Stock and khata change only after you approve</span>
               </div>
             </div>
 
@@ -148,7 +156,7 @@ export const ApprovalCenter: React.FC<ApprovalCenterProps> = ({ approvals, onRef
                     {res.status}
                   </span>
                   <span className="block text-[10px] text-slate-500 font-mono mt-1">
-                    {res.resolved_at ? new Date(res.resolved_at).toLocaleTimeString() : 'Resolved'}
+                    {res.resolved_at ? serverTime(res.resolved_at) : 'Resolved'}
                   </span>
                 </div>
               </div>

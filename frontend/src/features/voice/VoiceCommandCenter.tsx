@@ -11,6 +11,7 @@ import { ActivityTimeline } from './ActivityTimeline';
 interface VoiceCommandCenterProps {
   currentLanguage: string;
   onRefreshData?: () => void;
+  onModeChange?: (mode: string) => void;
 }
 
 type Mode = 'connecting' | 'live' | 'fallback' | 'offline';
@@ -30,7 +31,7 @@ const SCENARIOS = [
   { category: 'Daily sales', badge: 'BI', text: 'આજનું કુલ વેચાણ કેટલું થયું?', tag: 'text-sky-300 border-sky-500/30 bg-sky-500/10' },
 ];
 
-export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentLanguage, onRefreshData }) => {
+export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentLanguage, onRefreshData, onModeChange }) => {
   const [mode, setMode] = useState<Mode>('connecting');
   const [model, setModel] = useState<string>('');
   const [micOn, setMicOn] = useState(false);
@@ -149,6 +150,12 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
     }
   }, [addActivity, addMessage, onRefreshData]);
 
+  // The socket reads the latest handler through a ref, so re-renders never reconnect it
+  // (a new socket = a new Gemini session = lost pending bill + a repeated greeting).
+  const handlerRef = useRef(handleServerEvent);
+  useEffect(() => { handlerRef.current = handleServerEvent; }, [handleServerEvent]);
+  useEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
+
   const connectWebSocket = useCallback(() => {
     if (unmountedRef.current) return;
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
@@ -157,19 +164,21 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
     ws.binaryType = 'arraybuffer';
     socketRef.current = ws;
     ws.onmessage = (event) => {
+      if (socketRef.current !== ws) return;  // late message from a replaced socket
       if (typeof event.data === 'string') {
-        handleServerEvent(JSON.parse(event.data));
+        handlerRef.current(JSON.parse(event.data));
       } else {
         player().playPcm16(event.data as ArrayBuffer);
         setAgentSpeaking(true);
       }
     };
     ws.onclose = () => {
+      if (socketRef.current !== ws) return;  // only the current socket may trigger a reconnect
       modeRef.current = 'offline';
       setMode('offline');
       if (!unmountedRef.current) reconnectTimerRef.current = setTimeout(connectWebSocket, 3000);
     };
-  }, [handleServerEvent]);
+  }, []);
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -181,7 +190,9 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       micRef.current?.stop();
       recognizerRef.current?.stop?.();
-      socketRef.current?.close();
+      const ws = socketRef.current;
+      socketRef.current = null;  // marks it replaced: its onclose won't schedule a reconnect
+      ws?.close();
       playerRef.current?.close();
       playerRef.current = null;
     };

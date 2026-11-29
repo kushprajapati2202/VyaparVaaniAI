@@ -4,6 +4,7 @@ import {
   ChevronRight, ArrowUpRight, Plus, PackageCheck, Truck
 } from 'lucide-react';
 import { DailyMetrics, Order, Product } from '../../types';
+import { serverTime } from '../../utils/time';
 
 interface DashboardProps {
   metrics: DailyMetrics | null;
@@ -58,7 +59,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
           </div>
           <p className="text-[11px] text-emerald-400 mt-2 flex items-center gap-1 font-medium">
             <ArrowUpRight className="w-3.5 h-3.5" />
-            <span>+18.4%</span> vs yesterday's manual counter
+            ₹{metrics ? metrics.payments_received_today.toLocaleString('en-IN') : 0} khata payments collected today
           </p>
         </div>
 
@@ -90,7 +91,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
             ₹{metrics ? metrics.total_outstanding_credit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
           </div>
           <p className="text-[11px] text-amber-400 mt-2 font-medium">
-            Across 5 active verified merchants
+            {metrics && metrics.pending_approvals_count > 0
+              ? `${metrics.pending_approvals_count} credit order${metrics.pending_approvals_count === 1 ? '' : 's'} waiting for your approval`
+              : 'Udhaar across all customers · no approvals pending'}
           </p>
         </div>
 
@@ -154,7 +157,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
                 <div className="text-right">
                   <div className="text-sm font-bold font-mono text-white">₹{ord.total_amount.toFixed(2)}</div>
                   <span className="text-[10px] text-slate-500 font-mono">
-                    {new Date(ord.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {serverTime(ord.created_at)}
                   </span>
                 </div>
               </div>

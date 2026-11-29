@@ -74,7 +74,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = () => {
           <Money label="Khata entries captured by voice" value={m?.khata_value_captured_inr}
             sub={`₹${fmt(m?.khata_credit_sales_inr)} udhaar sales · ₹${fmt(m?.khata_payments_inr)} payments, none left to memory`} tone="text-emerald-400" />
           <Money label="Out-of-policy credit stopped for owner" value={m?.credit_held_for_owner_inr}
-            sub={`${fmt(m?.credit_held_count)} orders · ₹${fmt(m?.credit_approved_inr)} approved by owner`} tone="text-amber-300" />
+            sub={`${fmt(m?.credit_held_count)} ${m?.credit_held_count === 1 ? "order" : "orders"} · ₹${fmt(m?.credit_approved_inr)} approved by owner`} tone="text-amber-300" />
           <Money label="Credit blocked (owner rejected)" value={m?.credit_blocked_inr}
             sub="Udhaar that never left the shop" tone="text-rose-300" />
         </div>

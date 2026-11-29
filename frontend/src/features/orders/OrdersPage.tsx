@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ShoppingBag, Truck, Calendar, Search, Filter, CheckCircle2, Clock, ShieldAlert } from 'lucide-react';
 import { Order } from '../../types';
+import { serverTime } from '../../utils/time';
 
 interface OrdersPageProps {
   orders: Order[];
@@ -86,7 +87,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
               <div className="text-right">
                 <span className="text-base font-extrabold font-mono text-white">₹{ord.total_amount.toFixed(2)}</span>
                 <span className="block text-[10px] text-slate-500 font-mono">
-                  {new Date(ord.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {serverTime(ord.created_at)}
                 </span>
               </div>
             </div>
@@ -186,7 +187,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
                     </span>
                   </td>
                   <td className="px-6 py-4 text-slate-400 font-mono text-[11px]">
-                    {new Date(ord.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    {serverTime(ord.created_at)}
                   </td>
                 </tr>
               ))}

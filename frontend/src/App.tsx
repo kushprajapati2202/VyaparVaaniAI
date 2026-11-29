@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navigation } from './components/Navigation';
 import { VoiceCommandCenter } from './features/voice/VoiceCommandCenter';
 import { Dashboard } from './features/dashboard/Dashboard';
@@ -20,7 +20,10 @@ export function App() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const loadData = async () => {
+  const [voiceMode, setVoiceMode] = useState<string>('connecting');
+
+  // Stable identity: the voice screen's WebSocket must not be torn down by the 5 s data poll.
+  const loadData = useCallback(async () => {
     try {
       const [m, o, inv, c, apprs] = await Promise.all([
         api.getDailyMetrics().catch(() => null),
@@ -39,13 +42,13 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadData();
     const interval = setInterval(loadData, 5000);
     return () => clearInterval(interval);
-  }, []);
+  }, [loadData]);
 
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'PENDING').length;
 
@@ -57,15 +60,19 @@ export function App() {
         pendingApprovalsCount={pendingApprovalsCount}
         currentLanguage={currentLanguage}
         setCurrentLanguage={setCurrentLanguage}
+        voiceMode={voiceMode}
       />
 
       <main className="flex-1 pb-24 md:pb-12">
-        {activeTab === 'voice' && (
+        {/* Kept mounted on every tab: the counter's live session, pending bill and the owner's
+            spoken approval must survive a quick look at Approvals or the Khata. */}
+        <div hidden={activeTab !== 'voice'}>
           <VoiceCommandCenter
             currentLanguage={currentLanguage}
             onRefreshData={loadData}
+            onModeChange={setVoiceMode}
           />
-        )}
+        </div>
         {activeTab === 'dashboard' && (
           <Dashboard
             metrics={metrics}
