@@ -1,5 +1,6 @@
 # Upload for `gcloud run deploy --source`: only what the Dockerfile needs. Never secrets or local data.
 .git/
+.github/
 .gitignore
 .env
 .env.*
