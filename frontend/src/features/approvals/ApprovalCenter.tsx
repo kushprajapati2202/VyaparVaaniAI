@@ -10,17 +10,19 @@ interface ApprovalCenterProps {
 }
 
 export const ApprovalCenter: React.FC<ApprovalCenterProps> = ({ approvals, onRefresh }) => {
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
+  const [resolving, setResolving] = useState<{ id: string; approved: boolean } | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string>('');
 
   const handleResolve = async (id: string, approved: boolean) => {
-    setResolvingId(id);
+    setResolving({ id, approved });
+    setErrorMessage('');
     try {
       await api.resolveApproval(id, approved, approved ? 'Approved by Store Owner via Dashboard' : 'Rejected by Store Owner');
       onRefresh();
-    } catch (e) {
-      console.error(e);
+    } catch (e: any) {
+      setErrorMessage(e?.message || 'Failed to resolve approval request. Please try again.');
     } finally {
-      setResolvingId(null);
+      setResolving(null);
     }
   };
 
@@ -51,9 +53,17 @@ export const ApprovalCenter: React.FC<ApprovalCenterProps> = ({ approvals, onRef
         </div>
       </div>
 
+      {errorMessage && (
+        <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
+          {errorMessage}
+        </div>
+      )}
+
       {/* Pending Approvals Grid */}
       <div className="space-y-4">
-        {pendingList.map((appr) => (
+        {pendingList.map((appr) => {
+          const isBusy = resolving?.id === appr.id;
+          return (
           <div key={appr.id} className="bg-surface border border-amber-500/40 rounded-3xl p-6 shadow-card space-y-5">
             
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-border">
@@ -73,19 +83,19 @@ export const ApprovalCenter: React.FC<ApprovalCenterProps> = ({ approvals, onRef
               {/* Action Buttons */}
               <div className="flex items-center gap-2.5 shrink-0">
                 <button
-                  disabled={resolvingId === appr.id}
+                  disabled={isBusy}
                   onClick={() => handleResolve(appr.id, false)}
-                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/30 text-slate-300 text-xs font-bold border border-border transition-all"
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-rose-500/20 hover:text-rose-400 hover:border-rose-500/30 disabled:opacity-50 disabled:cursor-not-allowed text-slate-300 text-xs font-bold border border-border transition-all"
                 >
-                  Reject Action
+                  {isBusy && !resolving?.approved ? 'Rejecting…' : 'Reject Action'}
                 </button>
                 <button
-                  disabled={resolvingId === appr.id}
+                  disabled={isBusy}
                   onClick={() => handleResolve(appr.id, true)}
-                  className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-extrabold shadow-glow-emerald transition-all"
+                  className="flex items-center gap-1.5 px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 text-xs font-extrabold shadow-glow-emerald transition-all"
                 >
                   <Check className="w-4 h-4 stroke-[3]" />
-                  <span>Approve & Execute</span>
+                  <span>{isBusy && resolving?.approved ? 'Approving…' : 'Approve & Execute'}</span>
                 </button>
               </div>
             </div>
@@ -119,7 +129,8 @@ export const ApprovalCenter: React.FC<ApprovalCenterProps> = ({ approvals, onRef
             </div>
 
           </div>
-        ))}
+          );
+        })}
 
         {pendingList.length === 0 && (
           <div className="bg-surface border border-border rounded-3xl p-10 text-center space-y-2">

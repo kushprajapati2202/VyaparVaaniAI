@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
-  Mic, LayoutDashboard, ShoppingBag, Package, Users, ShieldAlert, BarChart3, Store, Globe, Sparkles
+  Mic, LayoutDashboard, ShoppingBag, Package, Users, ShieldAlert, BarChart3, Store, Globe, MoreHorizontal, X
 } from 'lucide-react';
 
 interface NavigationProps {
@@ -20,20 +20,28 @@ export const Navigation: React.FC<NavigationProps> = ({
   setCurrentLanguage,
   voiceMode,
 }) => {
+  const [moreOpen, setMoreOpen] = useState(false);
+
   const navItems = [
-    { id: 'voice', label: 'Voice Counter', icon: Mic, isHero: true },
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag },
-    { id: 'inventory', label: 'Inventory', icon: Package },
-    { id: 'customers', label: 'Khata Ledger', icon: Users },
+    { id: 'voice', label: 'Voice Counter', shortLabel: 'Voice', icon: Mic, isHero: true },
+    { id: 'dashboard', label: 'Dashboard', shortLabel: 'Home', icon: LayoutDashboard },
+    { id: 'orders', label: 'Orders', shortLabel: 'Orders', icon: ShoppingBag },
+    { id: 'inventory', label: 'Inventory', shortLabel: 'Stock', icon: Package },
+    { id: 'customers', label: 'Khata Ledger', shortLabel: 'Khata', icon: Users },
     { 
       id: 'approvals', 
       label: 'Approvals', 
+      shortLabel: 'Approvals',
       icon: ShieldAlert, 
       badge: pendingApprovalsCount > 0 ? pendingApprovalsCount : null 
     },
-    { id: 'analytics', label: 'Impact & ROI', icon: BarChart3 },
+    { id: 'analytics', label: 'Impact & ROI', shortLabel: 'Impact', icon: BarChart3 },
   ];
+
+  const primaryMobileIds = new Set(['voice', 'dashboard', 'orders', 'customers']);
+  const mobilePrimaryItems = navItems.filter((item) => primaryMobileIds.has(item.id));
+  const mobileMoreItems = navItems.filter((item) => !primaryMobileIds.has(item.id));
+  const moreTabActive = mobileMoreItems.some((item) => item.id === activeTab);
 
   return (
     <>
@@ -95,9 +103,15 @@ export const Navigation: React.FC<NavigationProps> = ({
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             
             {/* Language Selector */}
-            <div className="flex items-center bg-card border border-border rounded-xl p-1 shadow-sm">
+            <div
+              className="flex items-center bg-card border border-border rounded-xl p-1 shadow-sm"
+              title={voiceMode === 'live'
+                ? 'Gemini Live auto-detects spoken Gujarati, Hindi, Hinglish & English (dropdown configures browser fallback STT)'
+                : 'Speech recognition language'}
+            >
               <Globe className="w-3.5 h-3.5 text-saffron-400 ml-1.5 sm:ml-2 shrink-0" />
               <select
+                aria-label="Voice recognition language"
                 value={currentLanguage}
                 onChange={(e) => setCurrentLanguage(e.target.value)}
                 className="bg-transparent text-[11px] sm:text-xs font-semibold text-slate-200 pl-1 pr-2 sm:pr-3 py-1 focus:outline-none cursor-pointer max-w-[110px] sm:max-w-none"
@@ -155,16 +169,56 @@ export const Navigation: React.FC<NavigationProps> = ({
         </div>
       </header>
 
-      {/* Mobile Bottom Fixed Dock (Phones & Small Tablets) */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-surface/95 backdrop-blur-xl border-t border-border px-3 py-2 flex items-center justify-around shadow-2xl">
-        {navItems.map((item) => {
+      {/* Mobile Overflow Sheet ("More" Tabs) */}
+      {moreOpen && (
+        <div className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={() => setMoreOpen(false)}>
+          <div
+            className="fixed bottom-16 left-3 right-3 bg-surface border border-border-strong rounded-2xl p-3 shadow-2xl space-y-1.5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-2 pb-1.5 border-b border-border/70">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">More Modules</span>
+              <button aria-label="Close navigation menu" onClick={() => setMoreOpen(false)} className="text-slate-400 hover:text-white p-1">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {mobileMoreItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => { setActiveTab(item.id); setMoreOpen(false); }}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                    isActive ? 'bg-saffron-500 text-slate-950 font-bold' : 'text-slate-200 hover:bg-card'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4" />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge != null && item.badge > 0 && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] bg-danger text-white font-black">
+                      {item.badge} pending
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Fixed Dock (5 well-spaced targets on phones) */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-surface/95 backdrop-blur-xl border-t border-border px-2 py-1.5 grid grid-cols-5 items-center shadow-2xl">
+        {mobilePrimaryItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
-              onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center gap-1 py-1 px-2 rounded-xl transition-all relative ${
+              onClick={() => { setMoreOpen(false); setActiveTab(item.id); }}
+              className={`flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-xl transition-all relative ${
                 isActive ? 'text-saffron-400 font-bold' : 'text-slate-400'
               }`}
             >
@@ -177,15 +231,24 @@ export const Navigation: React.FC<NavigationProps> = ({
               ) : (
                 <Icon className="w-4 h-4" />
               )}
-              <span className="text-[10px] tracking-tight">{item.label.split(' ')[0]}</span>
-              {item.badge != null && item.badge > 0 && (
-                <span className="absolute top-0 right-1 w-3.5 h-3.5 rounded-full bg-danger text-white text-[9px] font-black flex items-center justify-center">
-                  {item.badge}
-                </span>
-              )}
+              <span className="text-[11px] tracking-tight">{item.shortLabel}</span>
             </button>
           );
         })}
+        <button
+          onClick={() => setMoreOpen((v) => !v)}
+          className={`flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-xl transition-all relative ${
+            moreOpen || moreTabActive ? 'text-saffron-400 font-bold' : 'text-slate-400'
+          }`}
+        >
+          <MoreHorizontal className="w-4 h-4" />
+          <span className="text-[11px] tracking-tight">More</span>
+          {pendingApprovalsCount > 0 && (
+            <span className="absolute top-0.5 right-3 w-4 h-4 rounded-full bg-danger text-white text-[9px] font-black flex items-center justify-center">
+              {pendingApprovalsCount}
+            </span>
+          )}
+        </button>
       </div>
     </>
   );

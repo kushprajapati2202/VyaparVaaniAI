@@ -83,7 +83,7 @@ export function App() {
         )}
         {activeTab === 'orders' && <OrdersPage orders={orders} />}
         {activeTab === 'inventory' && <InventoryPage inventory={inventory} />}
-        {activeTab === 'customers' && <CustomersPage customers={customers} />}
+        {activeTab === 'customers' && <CustomersPage customers={customers} onRefresh={loadData} />}
         {activeTab === 'approvals' && (
           <ApprovalCenter approvals={approvals} onRefresh={loadData} />
         )}

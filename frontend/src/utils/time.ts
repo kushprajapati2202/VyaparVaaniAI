@@ -8,3 +8,11 @@ export function serverDate(value: string): Date {
 export function serverTime(value: string, opts: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit' }): string {
   return serverDate(value).toLocaleTimeString([], opts);
 }
+
+/** Format rupee amounts with standard Indian comma grouping (e.g. ₹10,000.00). */
+export function formatInr(amount: number | null | undefined, fractionDigits = 2): string {
+  return `₹${(amount ?? 0).toLocaleString('en-IN', {
+    minimumFractionDigits: fractionDigits,
+    maximumFractionDigits: fractionDigits,
+  })}`;
+}

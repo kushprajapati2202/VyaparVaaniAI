@@ -4,7 +4,7 @@ import {
   ChevronRight, ArrowUpRight, Plus, PackageCheck, Truck
 } from 'lucide-react';
 import { DailyMetrics, Order, Product } from '../../types';
-import { serverTime } from '../../utils/time';
+import { formatInr, serverTime } from '../../utils/time';
 
 interface DashboardProps {
   metrics: DailyMetrics | null;
@@ -155,7 +155,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
                   </p>
                 </div>
                 <div className="text-right">
-                  <div className="text-sm font-bold font-mono text-white">₹{ord.total_amount.toFixed(2)}</div>
+                  <div className="text-sm font-bold font-mono text-white">{formatInr(ord.total_amount)}</div>
                   <span className="text-[10px] text-slate-500 font-mono">
                     {serverTime(ord.created_at)}
                   </span>

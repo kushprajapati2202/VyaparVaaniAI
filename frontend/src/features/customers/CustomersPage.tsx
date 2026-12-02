@@ -5,35 +5,46 @@ import { api } from '../../services/api';
 
 interface CustomersPageProps {
   customers: Customer[];
+  onRefresh?: () => void;
 }
 
-export const CustomersPage: React.FC<CustomersPageProps> = ({ customers }) => {
+export const CustomersPage: React.FC<CustomersPageProps> = ({ customers, onRefresh }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [paymentModalCustomer, setPaymentModalCustomer] = useState<Customer | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState('CASH');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [errorMessage, setErrorMessage] = useState('');
 
   const filteredCustomers = customers.filter((c) =>
     c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     c.phone.includes(searchQuery)
   );
 
+  const closeModal = () => {
+    setPaymentModalCustomer(null);
+    setPaymentAmount('');
+    setSuccessMessage('');
+    setErrorMessage('');
+  };
+
   const handleRecordPayment = async () => {
-    if (!paymentModalCustomer || !paymentAmount) return;
+    if (!paymentModalCustomer) return;
+    const amount = Number(paymentAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setErrorMessage('Enter a valid payment amount greater than ₹0.');
+      return;
+    }
     setIsSubmitting(true);
+    setErrorMessage('');
     try {
-      await api.recordPayment(paymentModalCustomer.id, parseFloat(paymentAmount), paymentMode);
-      setSuccessMessage(`₹${paymentAmount} payment recorded for ${paymentModalCustomer.name}!`);
-      setTimeout(() => {
-        setPaymentModalCustomer(null);
-        setPaymentAmount('');
-        setSuccessMessage('');
-        window.location.reload();
-      }, 1200);
-    } catch (e) {
-      console.error(e);
+      await api.recordPayment(paymentModalCustomer.id, amount, paymentMode);
+      setSuccessMessage(`₹${amount.toLocaleString('en-IN')} payment recorded for ${paymentModalCustomer.name}!`);
+      onRefresh?.();
+      setTimeout(closeModal, 900);
+    } catch (e: any) {
+      setErrorMessage(e?.message || 'Failed to record payment. Please check your connection and retry.');
     } finally {
       setIsSubmitting(false);
     }
@@ -145,7 +156,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ customers }) => {
 
               {/* Quick Action Button: Record Payment */}
               <button
-                onClick={() => setPaymentModalCustomer(cust)}
+                onClick={() => { setErrorMessage(''); setSuccessMessage(''); setPaymentModalCustomer(cust); }}
                 className="w-full py-2.5 rounded-xl bg-card hover:bg-white/[0.06] text-saffron-400 font-bold text-xs border border-saffron-500/30 flex items-center justify-center gap-1.5 transition-all active:scale-95"
               >
                 <Plus className="w-4 h-4" />
@@ -161,8 +172,9 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ customers }) => {
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-surface border border-border rounded-3xl p-6 max-w-md w-full shadow-2xl space-y-4 relative">
             <button
-              onClick={() => setPaymentModalCustomer(null)}
-              className="absolute right-4 top-4 text-slate-400 hover:text-white"
+              aria-label="Close payment modal"
+              onClick={closeModal}
+              className="absolute right-4 top-4 text-slate-400 hover:text-white p-1 rounded-lg"
             >
               <X className="w-5 h-5" />
             </button>
@@ -171,9 +183,15 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ customers }) => {
               <span className="text-[10px] font-bold text-saffron-400 uppercase tracking-wider">Khata Payment</span>
               <h2 className="text-lg font-bold text-white mt-0.5">Receive Payment from {paymentModalCustomer.name}</h2>
               <p className="text-xs text-slate-400">
-                Current outstanding balance: <strong className="text-white">₹{paymentModalCustomer.outstanding_balance.toFixed(2)}</strong>
+                Current outstanding balance: <strong className="text-white">₹{paymentModalCustomer.outstanding_balance.toLocaleString('en-IN', { minimumFractionDigits: 2 })}</strong>
               </p>
             </div>
+
+            {errorMessage && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs">
+                {errorMessage}
+              </div>
+            )}
 
             {successMessage ? (
               <div className="p-4 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs flex items-center gap-2">
@@ -186,8 +204,10 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ customers }) => {
                   <label className="text-xs text-slate-300 block mb-1">Payment Amount (₹)</label>
                   <input
                     type="number"
+                    min="1"
+                    step="any"
                     value={paymentAmount}
-                    onChange={(e) => setPaymentAmount(e.target.value)}
+                    onChange={(e) => { setPaymentAmount(e.target.value); if (errorMessage) setErrorMessage(''); }}
                     placeholder="Enter amount (e.g. 2000)"
                     className="w-full bg-background border border-border rounded-xl px-4 py-2.5 text-sm font-mono text-white focus:outline-none focus:border-saffron-500"
                   />
@@ -217,14 +237,14 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ customers }) => {
                   <button
                     disabled={isSubmitting || !paymentAmount}
                     onClick={handleRecordPayment}
-                    className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-glow-emerald transition-all"
+                    className="flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-glow-emerald transition-all"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>{isSubmitting ? 'Recording...' : 'Confirm Receipt (જમા)'}</span>
                   </button>
                   <button
-                    onClick={() => setPaymentModalCustomer(null)}
-                    className="px-4 py-3 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold border border-border"
+                    onClick={closeModal}
+                    className="px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold border border-border"
                   >
                     Cancel
                   </button>

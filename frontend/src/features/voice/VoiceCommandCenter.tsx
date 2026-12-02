@@ -48,6 +48,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
   const [costUsd, setCostUsd] = useState(0);
   const [biCard, setBiCard] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+  const [waveTick, setWaveTick] = useState(0);
 
   const socketRef = useRef<WebSocket | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
@@ -202,6 +203,12 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, partial]);
 
+  useEffect(() => {
+    if (!agentSpeaking && !micOn) return;
+    const t = setInterval(() => setWaveTick((v) => v + 1), 120);
+    return () => clearInterval(t);
+  }, [agentSpeaking, micOn]);
+
   const sendJson = (obj: any) => {
     const ws = socketRef.current;
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
@@ -280,20 +287,27 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
             <p className="text-xs text-slate-400 line-clamp-1">Speak Gujarati, Hindi, Hinglish or English. Interrupt any time.</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
-          <span className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${modeBadge.cls}`}><span className={`w-2 h-2 rounded-full ${modeBadge.dot}`} />{modeBadge.text}</span>
-          <span className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-background text-cyan-300" title="Time from the end of your speech to the agent's first audio">
-            <Gauge className="w-3.5 h-3.5" />{lastLatency != null ? `${lastLatency} ms` : '- ms'}{avgLatency != null && <span className="text-slate-500">avg {avgLatency}</span>}
-          </span>
-          <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-border bg-background text-slate-300" title="Gemini Live token cost this session">
-            <IndianRupee className="w-3.5 h-3.5" />{(costUsd * 84).toFixed(2)} AI cost
-          </span>
-          <button onClick={() => setEchoGuard((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border ${echoGuard ? 'border-emerald-500/30 text-emerald-300' : 'border-border text-slate-500'}`} title="Suppress speaker echo while the agent talks (use without headphones)">
-            <ShieldCheck className="w-3.5 h-3.5" />Echo guard {echoGuard ? 'on' : 'off'}
-          </button>
-          <button onClick={stopAgent} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold active:scale-95">
-            <Zap className="w-3.5 h-3.5" />Stop agent
-          </button>
+        <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 text-[11px] font-mono w-full lg:w-auto">
+          <div className="flex items-center gap-2">
+            <span className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${modeBadge.cls}`}><span className={`w-2 h-2 rounded-full ${modeBadge.dot}`} />{modeBadge.text}</span>
+            <button onClick={stopAgent} className="sm:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold active:scale-95">
+              <Zap className="w-3.5 h-3.5" />Stop
+            </button>
+          </div>
+          <div className="hidden sm:flex flex-wrap items-center gap-2">
+            <span className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-background text-cyan-300" title="Time from the end of your speech to the agent's first audio">
+              <Gauge className="w-3.5 h-3.5" />{lastLatency != null ? `${lastLatency} ms` : '- ms'}{avgLatency != null && <span className="text-slate-500">avg {avgLatency}</span>}
+            </span>
+            <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-border bg-background text-slate-300" title="Gemini Live token cost this session">
+              <IndianRupee className="w-3.5 h-3.5" />{(costUsd * 84).toFixed(2)} AI cost
+            </span>
+            <button onClick={() => setEchoGuard((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border ${echoGuard ? 'border-emerald-500/30 text-emerald-300' : 'border-border text-slate-500'}`} title="Suppress speaker echo while the agent talks (use without headphones)">
+              <ShieldCheck className="w-3.5 h-3.5" />Echo guard {echoGuard ? 'on' : 'off'}
+            </button>
+            <button onClick={stopAgent} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold active:scale-95">
+              <Zap className="w-3.5 h-3.5" />Stop agent
+            </button>
+          </div>
         </div>
       </div>
 
@@ -335,9 +349,9 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
               </p>
               <div className="flex items-center gap-1 mt-3.5 h-8 px-2" aria-hidden>
                 {[...Array(24)].map((_, i) => {
-                  const lvl = micOn ? Math.min(1, micLevel * 8) : agentSpeaking ? 0.5 : 0;
+                  const lvl = micOn ? Math.min(1, micLevel * 8) : agentSpeaking ? 0.55 : 0;
                   return <div key={i} className={`w-1 rounded-full transition-all duration-100 ${agentSpeaking ? 'bg-cyan-400' : 'bg-saffron-400'}`}
-                    style={{ height: `${Math.max(4, lvl * (12 + 16 * Math.abs(Math.sin(i * 0.7 + Date.now() / 300))))}px`, opacity: lvl ? 0.9 : 0.25 }} />;
+                    style={{ height: `${Math.max(4, lvl * (12 + 16 * Math.abs(Math.sin(i * 0.7 + waveTick * 0.45))))}px`, opacity: lvl ? 0.9 : 0.25 }} />;
                 })}
               </div>
             </div>

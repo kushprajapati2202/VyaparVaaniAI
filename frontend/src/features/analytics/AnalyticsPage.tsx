@@ -144,7 +144,7 @@ const Money: React.FC<{ label: string; value: number | null | undefined; sub: st
 );
 
 const Row: React.FC<{ k: string; v: string }> = ({ k, v }) => (
-  <div className="flex items-center justify-between text-xs gap-3 border-b border-border/60 pb-2"><span className="text-slate-400 capitalize-first">{k}</span><span className="font-mono font-semibold text-white">{v}</span></div>
+  <div className="flex items-center justify-between text-xs gap-3 border-b border-border/60 pb-2"><span className="text-slate-400 first-letter:uppercase">{k}</span><span className="font-mono font-semibold text-white">{v}</span></div>
 );
 
 const Bar: React.FC<{ label: string; seconds: number; max: number; cls: string; unit?: string }> = ({ label, seconds, max, cls, unit = ' s' }) => (
