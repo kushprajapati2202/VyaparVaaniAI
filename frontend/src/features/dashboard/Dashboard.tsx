@@ -10,10 +10,11 @@ interface DashboardProps {
   metrics: DailyMetrics | null;
   orders: Order[];
   inventory: Product[];
+  loading?: boolean;
   onNavigateTab: (tab: string) => void;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory, onNavigateTab }) => {
+export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory, loading, onNavigateTab }) => {
   return (
     <div className="max-w-[1400px] mx-auto p-4 sm:p-6 space-y-6">
       
@@ -47,7 +48,11 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Metric 1: Today's Revenue */}
-        <div className="bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('orders')}
+          className="text-left bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group"
+        >
           <div className="flex items-center justify-between text-slate-400 mb-2">
             <span className="text-xs font-medium">Today's Total Sales</span>
             <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
@@ -55,16 +60,20 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight">
-            ₹{metrics ? metrics.total_sales_today.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
+            {loading && !metrics ? '—' : `₹${metrics ? metrics.total_sales_today.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}`}
           </div>
           <p className="text-[11px] text-emerald-400 mt-2 flex items-center gap-1 font-medium">
             <ArrowUpRight className="w-3.5 h-3.5" />
             ₹{metrics ? metrics.payments_received_today.toLocaleString('en-IN') : 0} khata payments collected today
           </p>
-        </div>
+        </button>
 
         {/* Metric 2: Orders Count */}
-        <div className="bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('orders')}
+          className="text-left bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group"
+        >
           <div className="flex items-center justify-between text-slate-400 mb-2">
             <span className="text-xs font-medium">Voice Orders Processed</span>
             <div className="w-8 h-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
@@ -72,15 +81,19 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight">
-            {metrics ? metrics.orders_count_today : 0}
+            {loading && !metrics ? '—' : (metrics ? metrics.orders_count_today : 0)}
           </div>
           <p className="text-[11px] text-slate-400 mt-2">
-            Automated via Gujarati & Hindi Voice
+            Automated via Gujarati &amp; Hindi Voice
           </p>
-        </div>
+        </button>
 
         {/* Metric 3: Khata Credit */}
-        <div className="bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group">
+        <button
+          type="button"
+          onClick={() => onNavigateTab(metrics && metrics.pending_approvals_count > 0 ? 'approvals' : 'customers')}
+          className="text-left bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group"
+        >
           <div className="flex items-center justify-between text-slate-400 mb-2">
             <span className="text-xs font-medium">Outstanding Khata Balance</span>
             <div className="w-8 h-8 rounded-xl bg-amber-500/10 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
@@ -88,30 +101,34 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight">
-            ₹{metrics ? metrics.total_outstanding_credit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}
+            {loading && !metrics ? '—' : `₹${metrics ? metrics.total_outstanding_credit.toLocaleString('en-IN', { minimumFractionDigits: 2 }) : '0.00'}`}
           </div>
           <p className="text-[11px] text-amber-400 mt-2 font-medium">
             {metrics && metrics.pending_approvals_count > 0
               ? `${metrics.pending_approvals_count} credit order${metrics.pending_approvals_count === 1 ? '' : 's'} waiting for your approval`
               : 'Udhaar across all customers · no approvals pending'}
           </p>
-        </div>
+        </button>
 
         {/* Metric 4: Efficiency */}
-        <div className="bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group">
+        <button
+          type="button"
+          onClick={() => onNavigateTab('analytics')}
+          className="text-left bg-surface border border-border hover:border-border-strong rounded-2xl p-5 shadow-sm transition-all group"
+        >
           <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-medium">Automation & Time Saved</span>
+            <span className="text-xs font-medium">Automation &amp; Time Saved</span>
             <div className="w-8 h-8 rounded-xl bg-saffron-500/10 flex items-center justify-center text-saffron-400 group-hover:scale-110 transition-transform">
               <Clock className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-display font-extrabold text-white tracking-tight">
-            {metrics ? metrics.automation_rate_percent : 0}%
+            {loading && !metrics ? '—' : `${metrics ? metrics.automation_rate_percent : 0}%`}
           </div>
           <p className="text-[11px] text-saffron-400 mt-2 font-medium">
             ~{metrics ? metrics.time_saved_hours : 0} hours saved (measured)
           </p>
-        </div>
+        </button>
 
       </div>
 
@@ -163,7 +180,9 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
               </div>
             ))}
             {orders.length === 0 && (
-              <p className="text-xs text-slate-500 py-6 text-center">No orders recorded yet. Speak a voice order!</p>
+              <p className="text-xs text-slate-400 py-6 text-center">
+                {loading ? 'Connecting to store database…' : 'No orders recorded yet. Speak a voice order!'}
+              </p>
             )}
           </div>
         </div>

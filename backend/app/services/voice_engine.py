@@ -290,7 +290,7 @@ class VoiceSessionHandler:
             return
         if sc.interrupted:
             # Native barge-in: the user started talking over the agent
-            self._flush_agent_transcript(interrupted=True)
+            await self._flush_agent_transcript(interrupted=True)
             self._agent_streaming = self._stale_turn = False
             await self.send_event({"type": "barge_in", "source": "voice"})
         if sc.input_transcription and sc.input_transcription.text:
@@ -318,7 +318,7 @@ class VoiceSessionHandler:
             await self.send_event({"type": "transcript_partial", "role": "agent", "text": sc.output_transcription.text})
         if sc.turn_complete:
             await self._flush_user_transcript()
-            self._flush_agent_transcript()
+            await self._flush_agent_transcript()
             self._suppress_audio = False
             self._agent_streaming = self._stale_turn = False
             await self.send_event({"type": "turn_complete"})
@@ -344,14 +344,14 @@ class VoiceSessionHandler:
                 self.transcript.append(f"USER: {text}")
                 await self.send_event({"type": "transcript", "role": "user", "text": text, "is_final": True, "source": "voice"})
 
-    def _flush_agent_transcript(self, interrupted: bool = False) -> None:
+    async def _flush_agent_transcript(self, interrupted: bool = False) -> None:
         if self._agent_buf:
             text = "".join(self._agent_buf).strip()
             self._agent_buf.clear()
             if text:
                 self.transcript.append(f"AGENT: {text}{' [interrupted]' if interrupted else ''}")
-                asyncio.create_task(self.send_event({"type": "transcript", "role": "agent", "text": text,
-                                                     "is_final": True, "interrupted": interrupted}))
+                await self.send_event({"type": "transcript", "role": "agent", "text": text,
+                                       "is_final": True, "interrupted": interrupted})
 
     def _accumulate_usage(self, usage: types.UsageMetadata) -> None:
         for direction, details in (("input", usage.prompt_tokens_details), ("output", usage.response_tokens_details)):

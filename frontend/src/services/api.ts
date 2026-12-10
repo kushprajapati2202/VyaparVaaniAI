@@ -64,5 +64,21 @@ export const api = {
     });
     if (!res.ok) throw new Error('Failed to record payment');
     return res.json();
+  },
+
+  async createCustomer(payload: { name: string; phone: string; address?: string; credit_limit: number }): Promise<Customer> {
+    const res = await fetch(`${API_BASE}/customers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error('Failed to create customer');
+    return res.json();
+  },
+
+  async restockCatalogue(): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE}/inventory/restock`, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to restock catalogue');
+    return res.json();
   }
 };

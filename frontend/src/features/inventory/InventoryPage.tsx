@@ -1,15 +1,34 @@
 import React, { useState } from 'react';
-import { Package, AlertCircle, Search, Filter, Layers, Check } from 'lucide-react';
+import { Package, AlertCircle, Search, RefreshCw } from 'lucide-react';
 import { Product } from '../../types';
+import { api } from '../../services/api';
 
 interface InventoryPageProps {
   inventory: Product[];
+  loading?: boolean;
+  onRefresh?: () => void;
 }
 
-export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory }) => {
+export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, loading, onRefresh }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [restocking, setRestocking] = useState(false);
+  const [restockMsg, setRestockMsg] = useState('');
+
+  const handleRestock = async () => {
+    setRestocking(true);
+    setRestockMsg('');
+    try {
+      const res = await api.restockCatalogue();
+      setRestockMsg(res.message || 'Stock replenished.');
+      onRefresh?.();
+    } catch {
+      setRestockMsg('Restock failed. Please retry.');
+    } finally {
+      setRestocking(false);
+    }
+  };
 
   const categories = ['ALL', ...Array.from(new Set(inventory.map((i) => i.category)))];
 
@@ -42,8 +61,22 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory }) => {
           <span className="text-xs font-mono px-3.5 py-1.5 bg-card border border-border rounded-xl text-slate-300">
             SKUs: <strong className="text-white">{filteredItems.length}</strong> / {inventory.length}
           </span>
+          <button
+            onClick={handleRestock}
+            disabled={restocking}
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-saffron-500/15 hover:bg-saffron-500/25 text-saffron-400 border border-saffron-500/30 disabled:opacity-50 transition-all"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${restocking ? 'animate-spin' : ''}`} />
+            <span>{restocking ? 'Restocking…' : 'Restock Catalogue'}</span>
+          </button>
         </div>
       </div>
+
+      {restockMsg && (
+        <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs">
+          {restockMsg}
+        </div>
+      )}
 
       {/* Controls Bar */}
       <div className="bg-surface border border-border rounded-2xl p-4 space-y-3 shadow-sm">
@@ -159,8 +192,8 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory }) => {
       </div>
 
       {filteredItems.length === 0 && (
-        <div className="bg-surface border border-border rounded-3xl p-10 text-center text-slate-500 text-xs">
-          No inventory products match your query.
+        <div className="bg-surface border border-border rounded-3xl p-10 text-center text-slate-400 text-xs">
+          {loading ? 'Loading inventory catalogue…' : 'No inventory products match your query.'}
         </div>
       )}
 

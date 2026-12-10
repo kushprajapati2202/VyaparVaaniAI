@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   Mic, LayoutDashboard, ShoppingBag, Package, Users, ShieldAlert, BarChart3, Store, Globe, MoreHorizontal, X
 } from 'lucide-react';
@@ -21,6 +21,13 @@ export const Navigation: React.FC<NavigationProps> = ({
   voiceMode,
 }) => {
   const [moreOpen, setMoreOpen] = useState(false);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMoreOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [moreOpen]);
 
   const navItems = [
     { id: 'voice', label: 'Voice Counter', shortLabel: 'Voice', icon: Mic, isHero: true },
@@ -106,21 +113,28 @@ export const Navigation: React.FC<NavigationProps> = ({
             <div
               className="flex items-center bg-card border border-border rounded-xl p-1 shadow-sm"
               title={voiceMode === 'live'
-                ? 'Gemini Live auto-detects spoken Gujarati, Hindi, Hinglish & English (dropdown configures browser fallback STT)'
+                ? 'Gemini Live auto-detects spoken Gujarati, Hindi, Hinglish, Tanglish & English (this selector sets browser fallback STT)'
                 : 'Speech recognition language'}
             >
               <Globe className="w-3.5 h-3.5 text-saffron-400 ml-1.5 sm:ml-2 shrink-0" />
-              <select
-                aria-label="Voice recognition language"
-                value={currentLanguage}
-                onChange={(e) => setCurrentLanguage(e.target.value)}
-                className="bg-transparent text-[11px] sm:text-xs font-semibold text-slate-200 pl-1 pr-2 sm:pr-3 py-1 focus:outline-none cursor-pointer max-w-[110px] sm:max-w-none"
-              >
-                <option value="gu-IN" className="bg-surface text-slate-100">🇮🇳 ગુજરાતી</option>
-                <option value="hi-IN" className="bg-surface text-slate-100">🇮🇳 हिन्दी</option>
-                <option value="hinglish" className="bg-surface text-slate-100">🇮🇳 Hinglish</option>
-                <option value="en-IN" className="bg-surface text-slate-100">🌐 English</option>
-              </select>
+              {voiceMode === 'live' ? (
+                <span className="text-[11px] font-semibold text-slate-200 px-2 py-1 whitespace-nowrap">
+                  Auto <span className="hidden sm:inline text-slate-400 font-normal">GU · HI · TA · EN</span>
+                </span>
+              ) : (
+                <select
+                  aria-label="Voice recognition language"
+                  value={currentLanguage}
+                  onChange={(e) => setCurrentLanguage(e.target.value)}
+                  className="bg-transparent text-[11px] sm:text-xs font-semibold text-slate-200 pl-1 pr-2 sm:pr-3 py-1 focus:outline-none cursor-pointer max-w-[110px] sm:max-w-none"
+                >
+                  <option value="gu-IN" className="bg-surface text-slate-100">🇮🇳 ગુજરાતી</option>
+                  <option value="hi-IN" className="bg-surface text-slate-100">🇮🇳 हिन्दी</option>
+                  <option value="hinglish" className="bg-surface text-slate-100">🇮🇳 Hinglish</option>
+                  <option value="ta-IN" className="bg-surface text-slate-100">🇮🇳 தமிழ் / Tanglish</option>
+                  <option value="en-IN" className="bg-surface text-slate-100">🌐 English</option>
+                </select>
+              )}
             </div>
 
             {/* Gemini Live connection indicator */}
@@ -132,9 +146,9 @@ export const Navigation: React.FC<NavigationProps> = ({
                 offline: { t: 'Reconnecting…', c: 'bg-rose-500/10 border-rose-500/20 text-rose-300', d: 'bg-rose-400' },
               }[voiceMode as 'live' | 'fallback' | 'offline'] ?? { t: 'Connecting…', c: 'bg-slate-700/40 border-border text-slate-300', d: 'bg-slate-400' };
               return (
-                <div className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-medium ${s.c}`} title="Counter voice agent connection">
+                <div className={`flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-medium ${s.c}`} title="Counter voice agent connection">
                   <span className={`w-2 h-2 rounded-full ${s.d}`} />
-                  <span className="font-mono text-[11px] tracking-tight">{s.t}</span>
+                  <span className="hidden sm:inline font-mono text-[11px] tracking-tight">{s.t}</span>
                 </div>
               );
             })()}
@@ -173,6 +187,9 @@ export const Navigation: React.FC<NavigationProps> = ({
       {moreOpen && (
         <div className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={() => setMoreOpen(false)}>
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="More modules"
             className="fixed bottom-16 left-3 right-3 bg-surface border border-border-strong rounded-2xl p-3 shadow-2xl space-y-1.5"
             onClick={(e) => e.stopPropagation()}
           >

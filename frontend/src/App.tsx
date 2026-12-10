@@ -78,12 +78,13 @@ export function App() {
             metrics={metrics}
             orders={orders}
             inventory={inventory}
+            loading={loading}
             onNavigateTab={setActiveTab}
           />
         )}
-        {activeTab === 'orders' && <OrdersPage orders={orders} />}
-        {activeTab === 'inventory' && <InventoryPage inventory={inventory} />}
-        {activeTab === 'customers' && <CustomersPage customers={customers} onRefresh={loadData} />}
+        {activeTab === 'orders' && <OrdersPage orders={orders} loading={loading} />}
+        {activeTab === 'inventory' && <InventoryPage inventory={inventory} loading={loading} onRefresh={loadData} />}
+        {activeTab === 'customers' && <CustomersPage customers={customers} loading={loading} onRefresh={loadData} />}
         {activeTab === 'approvals' && (
           <ApprovalCenter approvals={approvals} onRefresh={loadData} />
         )}

@@ -5,9 +5,23 @@ import { formatInr, serverTime } from '../../utils/time';
 
 interface OrdersPageProps {
   orders: Order[];
+  loading?: boolean;
 }
 
-export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
+const ORDER_STATUS_STYLE: Record<string, string> = {
+  CONFIRMED: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30',
+  PENDING_APPROVAL: 'bg-amber-500/15 text-amber-400 border border-amber-500/30',
+  CANCELLED: 'bg-rose-500/15 text-rose-300 border border-rose-500/30',
+};
+
+const ORDER_FILTERS = [
+  { id: 'ALL', label: 'All Orders' },
+  { id: 'CONFIRMED', label: 'Confirmed' },
+  { id: 'PENDING_APPROVAL', label: 'Pending Approval' },
+  { id: 'CANCELLED', label: 'Cancelled / Rejected' },
+];
+
+export const OrdersPage: React.FC<OrdersPageProps> = ({ orders, loading }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
 
@@ -58,17 +72,17 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
 
         {/* Filter Pills */}
         <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-          {['ALL', 'CONFIRMED', 'PENDING_APPROVAL'].map((st) => (
+          {ORDER_FILTERS.map((st) => (
             <button
-              key={st}
-              onClick={() => setStatusFilter(st)}
+              key={st.id}
+              onClick={() => setStatusFilter(st.id)}
               className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all ${
-                statusFilter === st
+                statusFilter === st.id
                   ? 'bg-saffron-500 text-slate-950 font-bold shadow-sm'
                   : 'bg-card text-slate-400 hover:text-white border border-border'
               }`}
             >
-              {st === 'ALL' ? 'All Orders' : st === 'CONFIRMED' ? 'Confirmed' : 'Pending Approval'}
+              {st.label}
             </button>
           ))}
         </div>
@@ -86,7 +100,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
               </div>
               <div className="text-right">
                 <span className="text-base font-extrabold font-mono text-white">{formatInr(ord.total_amount)}</span>
-                <span className="block text-[10px] text-slate-500 font-mono">
+                <span className="block text-[11px] text-slate-400 font-mono">
                   {serverTime(ord.created_at)}
                 </span>
               </div>
@@ -114,21 +128,15 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
                 </span>
               </div>
 
-              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
-                ord.status === 'CONFIRMED'
-                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                  : ord.status === 'PENDING_APPROVAL'
-                  ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                  : 'bg-slate-800 text-slate-300'
-              }`}>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${ORDER_STATUS_STYLE[ord.status] || 'bg-slate-800 text-slate-300'}`}>
                 {ord.status}
               </span>
             </div>
           </div>
         ))}
         {filteredOrders.length === 0 && (
-          <div className="bg-surface border border-border rounded-2xl p-8 text-center text-slate-500 text-xs">
-            No matching orders found.
+          <div className="bg-surface border border-border rounded-2xl p-8 text-center text-slate-400 text-xs">
+            {loading ? 'Loading orders…' : 'No matching orders found.'}
           </div>
         )}
       </div>
@@ -170,13 +178,7 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
                     {formatInr(ord.total_amount)}
                   </td>
                   <td className="px-6 py-4">
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                      ord.status === 'CONFIRMED'
-                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                        : ord.status === 'PENDING_APPROVAL'
-                        ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                        : 'bg-slate-800 text-slate-300'
-                    }`}>
+                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${ORDER_STATUS_STYLE[ord.status] || 'bg-slate-800 text-slate-300'}`}>
                       {ord.status}
                     </span>
                   </td>
@@ -193,8 +195,8 @@ export const OrdersPage: React.FC<OrdersPageProps> = ({ orders }) => {
               ))}
               {filteredOrders.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="text-center py-10 text-slate-500">
-                    No orders match your filter.
+                  <td colSpan={8} className="text-center py-10 text-slate-400">
+                    {loading ? 'Loading orders…' : 'No orders match your filter.'}
                   </td>
                 </tr>
               )}

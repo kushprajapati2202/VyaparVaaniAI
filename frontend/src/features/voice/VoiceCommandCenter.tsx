@@ -49,6 +49,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
   const [biCard, setBiCard] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [waveTick, setWaveTick] = useState(0);
+  const [samplesOpen, setSamplesOpen] = useState(true);
 
   const socketRef = useRef<WebSocket | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
@@ -296,17 +297,17 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
               <Zap className="w-3.5 h-3.5" />Stop
             </button>
           </div>
-          <div className="hidden sm:flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-background text-cyan-300" title="Time from the end of your speech to the agent's first audio">
-              <Gauge className="w-3.5 h-3.5" />{lastLatency != null ? `${lastLatency} ms` : '- ms'}{avgLatency != null && <span className="text-slate-500">avg {avgLatency}</span>}
+              <Gauge className="w-3.5 h-3.5" />{lastLatency != null ? `${lastLatency} ms` : '- ms'}{avgLatency != null && <span className="hidden sm:inline text-slate-400">avg {avgLatency}</span>}
             </span>
             <span className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-border bg-background text-slate-300" title="Gemini Live token cost this session">
-              <IndianRupee className="w-3.5 h-3.5" />{(costUsd * 84).toFixed(2)} AI cost
+              <IndianRupee className="w-3.5 h-3.5" />{(costUsd * 84).toFixed(2)} <span className="hidden sm:inline">AI cost</span>
             </span>
-            <button onClick={() => setEchoGuard((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border ${echoGuard ? 'border-emerald-500/30 text-emerald-300' : 'border-border text-slate-500'}`} title="Suppress speaker echo while the agent talks (use without headphones)">
-              <ShieldCheck className="w-3.5 h-3.5" />Echo guard {echoGuard ? 'on' : 'off'}
+            <button onClick={() => setEchoGuard((v) => !v)} className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border ${echoGuard ? 'border-emerald-500/30 text-emerald-300' : 'border-border text-slate-400'}`} title="Suppress speaker echo while the agent talks (use without headphones)">
+              <ShieldCheck className="w-3.5 h-3.5" />Echo {echoGuard ? 'on' : 'off'}
             </button>
-            <button onClick={stopAgent} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold active:scale-95">
+            <button onClick={stopAgent} className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold active:scale-95">
               <Zap className="w-3.5 h-3.5" />Stop agent
             </button>
           </div>
@@ -372,10 +373,10 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
           <div className="bg-surface border border-border rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between pb-3 border-b border-border text-xs">
               <span className="font-bold text-white flex items-center gap-2"><Radio className="w-4 h-4 text-saffron-400" />Live conversation</span>
-              <span className="text-slate-500 text-[11px]">Gemini transcription · real-time</span>
+              <span className="text-slate-400 text-[11px]">Gemini transcription · real-time</span>
             </div>
             <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
-              {messages.length === 0 && !partial.user && !partial.agent && <p className="text-[11px] text-slate-500 text-center py-6">Waiting for the agent's greeting…</p>}
+              {messages.length === 0 && !partial.user && !partial.agent && <p className="text-xs text-slate-400 text-center py-6">Waiting for the agent's greeting…</p>}
               {messages.map((m) => <Bubble key={m.id} role={m.role} text={m.text} time={m.timestamp} />)}
               {partial.user && <Bubble role="user" text={partial.user} time="…" ghost />}
               {partial.agent && <Bubble role="agent" text={partial.agent} time="…" ghost />}
@@ -387,23 +388,50 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-saffron-400" />Try saying (or tap to send as text)</span>
+              <button
+                type="button"
+                onClick={() => setSamplesOpen((v) => !v)}
+                className="text-[11px] font-semibold text-saffron-400 hover:text-saffron-300"
+              >
+                {samplesOpen ? 'Hide' : `Show (${SCENARIOS.length})`}
+              </button>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {SCENARIOS.map((sc) => (
-                <button key={sc.text} onClick={() => sendUtterance(sc.text)} className="text-left p-3 rounded-2xl bg-surface border border-border hover:border-saffron-500/40 hover:bg-card transition-all group">
-                  <div className="flex items-center justify-between mb-1 gap-2">
-                    <span className="text-[10px] font-bold text-slate-400">{sc.category}</span>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${sc.tag}`}>{sc.badge}</span>
-                  </div>
-                  <p className="text-xs font-semibold text-slate-200 group-hover:text-saffron-300 line-clamp-2 break-words">“{sc.text}”</p>
-                </button>
-              ))}
-            </div>
+            {samplesOpen && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {SCENARIOS.map((sc) => (
+                  <button key={sc.text} onClick={() => sendUtterance(sc.text)} className="text-left p-3 rounded-2xl bg-surface border border-border hover:border-saffron-500/40 hover:bg-card transition-all group">
+                    <div className="flex items-center justify-between mb-1 gap-2">
+                      <span className="text-[10px] font-bold text-slate-400">{sc.category}</span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${sc.tag}`}>{sc.badge}</span>
+                    </div>
+                    <p className="text-xs font-semibold text-slate-200 group-hover:text-saffron-300 line-clamp-2 break-words">“{sc.text}”</p>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
         {/* RIGHT */}
         <div className={`lg:col-span-5 space-y-6 ${mobileTab === 'mic' ? 'hidden lg:block' : 'block'}`}>
+          {/* Mobile mini-mic bar so voice controls remain reachable while viewing the parchi */}
+          <div className="lg:hidden flex items-center justify-between gap-2 p-3 rounded-2xl bg-surface border border-border">
+            <button
+              onClick={micOn ? stopMic : startMic}
+              disabled={mode === 'connecting' || mode === 'offline'}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold disabled:opacity-40 ${
+                micOn ? 'bg-rose-600 text-white' : 'bg-saffron-500 text-slate-950'}`}
+            >
+              {micOn ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+              <span>{micOn ? 'End mic' : 'Tap & talk'}</span>
+            </button>
+            <span className="text-[11px] text-slate-300 truncate flex-1 text-center">
+              {agentSpeaking ? 'Speaking… talk to interrupt' : micOn ? 'Listening…' : 'Mic paused'}
+            </span>
+            <button onClick={stopAgent} className="px-2.5 py-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold">
+              Stop
+            </button>
+          </div>
           <ParchiCard action={action} onSay={sendUtterance} />
           {biCard && (
             <div className="bg-surface border border-cyan-500/30 rounded-2xl p-4 grid grid-cols-2 gap-3 text-xs">
@@ -435,7 +463,7 @@ const Bubble: React.FC<{ role: VoiceMessage['role']; text: string; time: string;
       <div className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 text-[10px] font-bold ${isUser ? 'bg-slate-700 text-slate-200' : 'bg-saffron-500/20 text-saffron-400 border border-saffron-500/40'}`}>{isUser ? 'તમે' : 'AI'}</div>
       <div className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed break-words ${isUser ? 'bg-saffron-500 text-slate-950 font-medium rounded-tr-none' : 'bg-card border border-border text-slate-200 rounded-tl-none'}`}>
         <p>{text}</p>
-        <span className={`block text-[9px] mt-1 ${isUser ? 'text-slate-900 font-semibold' : 'text-slate-500'}`}>{time}</span>
+        <span className={`block text-[10px] mt-1 ${isUser ? 'text-slate-900 font-semibold' : 'text-slate-400'}`}>{time}</span>
       </div>
     </div>
   );
