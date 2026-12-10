@@ -173,7 +173,7 @@ export const Navigation: React.FC<NavigationProps> = ({
                 <Icon className="w-3.5 h-3.5" />
                 <span>{item.label}</span>
                 {item.badge != null && item.badge > 0 && (
-                  <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-danger text-white font-bold">
+                  <span className="px-1.5 py-0.5 rounded-full text-[10px] bg-danger text-white font-bold">
                     {item.badge}
                   </span>
                 )}
@@ -185,7 +185,7 @@ export const Navigation: React.FC<NavigationProps> = ({
 
       {/* Mobile Overflow Sheet ("More" Tabs) */}
       {moreOpen && (
-        <div className="md:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={() => setMoreOpen(false)}>
+        <div className="md:hidden fixed inset-0 z-[45] bg-black/60 backdrop-blur-sm" onClick={() => setMoreOpen(false)}>
           <div
             role="dialog"
             aria-modal="true"

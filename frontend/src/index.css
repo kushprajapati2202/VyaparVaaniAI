@@ -49,6 +49,7 @@
 .parchi-paper {
   background: linear-gradient(180deg, #121A2C 0%, #0F1626 100%);
   position: relative;
+  overflow: hidden;
 }
 .parchi-paper::before {
   content: '';
@@ -56,6 +57,6 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
-  background: repeating-linear-gradient(90deg, #F97316, #F97316 8px, transparent 8px, transparent 14px);
+  height: 2px;
+  background: linear-gradient(90deg, rgba(249, 115, 22, 0.1) 0%, #F97316 30%, #FBBF24 50%, #F97316 70%, rgba(249, 115, 22, 0.1) 100%);
 }

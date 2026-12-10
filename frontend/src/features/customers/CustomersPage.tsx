@@ -151,7 +151,7 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ customers, loading
       {/* Customers List */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {filteredCustomers.map((cust) => {
-          const utilization = (cust.outstanding_balance / cust.credit_limit) * 100;
+          const utilization = cust.credit_limit > 0 ? (cust.outstanding_balance / cust.credit_limit) * 100 : 0;
           const isHighRisk = utilization >= 75;
 
           return (
@@ -174,9 +174,9 @@ export const CustomersPage: React.FC<CustomersPageProps> = ({ customers, loading
                     <span>{cust.phone}</span>
                   </div>
                   {cust.address && (
-                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 line-clamp-1">
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-400 min-w-0">
                       <MapPin className="w-3.5 h-3.5 shrink-0" />
-                      <span>{cust.address}</span>
+                      <span className="truncate">{cust.address}</span>
                     </div>
                   )}
                 </div>

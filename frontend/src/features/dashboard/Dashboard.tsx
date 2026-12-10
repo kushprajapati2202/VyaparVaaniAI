@@ -205,7 +205,7 @@ export const Dashboard: React.FC<DashboardProps> = ({ metrics, orders, inventory
 
           <div className="space-y-3">
             {inventory.slice(0, 5).map((prod) => {
-              const pct = Math.min(100, Math.round((prod.current_stock / (prod.min_stock_alert * 3)) * 100));
+              const pct = Math.min(100, Math.round((prod.current_stock / Math.max(1, prod.min_stock_alert * 3)) * 100));
               return (
                 <div key={prod.id} className="p-3.5 rounded-2xl bg-card border border-border/80">
                   <div className="flex items-center justify-between text-xs mb-2">

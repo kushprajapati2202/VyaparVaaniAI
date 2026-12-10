@@ -38,7 +38,7 @@ export const ParchiCard: React.FC<Props> = ({ action, onSay }) => {
           </p>
         </div>
         {stamp && (
-          <div className={`px-3 py-1 rounded-xl border text-[11px] font-bold tracking-tight text-right ${stamp.cls}`}>{stamp.label}</div>
+          <div className={`px-3 py-1 rounded-xl border text-[11px] font-bold tracking-tight whitespace-nowrap shrink-0 ${stamp.cls}`}>{stamp.label}</div>
         )}
       </div>
 

@@ -216,7 +216,7 @@ const Kpi: React.FC<{ icon: React.ReactNode; label: string; value: string; sub: 
 const Money: React.FC<{ label: string; value: number | null | undefined; sub: string; tone: string }> = ({ label, value, sub, tone }) => (
   <div className="p-4 rounded-2xl bg-background/60 border border-border/60">
     <div className="text-[11px] font-semibold text-slate-400 mb-1">{label}</div>
-    <div className={`text-2xl font-display font-bold ${tone}`}>₹{fmt(value ?? 0)}</div>
+    <div className={`text-2xl font-display font-bold ${tone}`}>{value == null ? '-' : `₹${fmt(value)}`}</div>
     <p className="text-[11px] text-slate-500 mt-1.5">{sub}</p>
   </div>
 );

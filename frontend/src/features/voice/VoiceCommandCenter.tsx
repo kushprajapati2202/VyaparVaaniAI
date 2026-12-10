@@ -455,7 +455,7 @@ const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, valu
 
 const Bubble: React.FC<{ role: VoiceMessage['role']; text: string; time: string; ghost?: boolean }> = ({ role, text, time, ghost }) => {
   if (role === 'system') {
-    return <div className="text-center py-1"><span className="inline-block px-3 py-1 rounded-full text-[10px] font-mono bg-background border border-border text-amber-300 max-w-full break-words">{text}</span></div>;
+    return <div className="text-center py-1"><span className="inline-block px-3.5 py-1.5 rounded-2xl text-[11px] font-mono bg-background border border-border text-amber-300 max-w-full break-words">{text}</span></div>;
   }
   const isUser = role === 'user';
   return (
