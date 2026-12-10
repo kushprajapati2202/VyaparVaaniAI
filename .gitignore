@@ -2,6 +2,9 @@
 docs/
 docs
 
+# Submission & social media assets
+media/
+
 # Environment variables & secrets
 .env
 .env.local

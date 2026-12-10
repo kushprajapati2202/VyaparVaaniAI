@@ -16,9 +16,10 @@
 | Counter app + API + Gemini Live WebSocket | **https://vyaparvaani-4zj7fv2fpa-el.a.run.app** (Cloud Run, asia-south1, Gemini Live via **Vertex AI**) |
 | Owner agent | Vertex AI **Agent Engine**, `us-central1`, `reasoningEngines/1533734333230088192` (Google ADK; model on Vertex `global`) |
 
-Verified 29 Nov 2026:
-- The live E2E suite passes **10/10** against the Cloud Run URL (`VV_BASE_URL=<url> python tests/qa_manual_verification.py`).
+Verified 29 Nov 2026 & re-verified 10 Dec 2026:
+- The live E2E suite passes **10/10** against the Cloud Run URL (`VV_BASE_URL=<url> python tests/qa_manual_verification.py`; 10 Dec 2026 run: avg **1.49 s** latency, `₹3.09` AI cost/txn).
 - The deployed owner agent answers through Agent Engine using the same backend: briefing, credit recommendation.
+- Note: Gemini Enterprise app registration (`.deploy_state/ge_register.json`) requires an active Gemini Enterprise license on the GCP user before `scripts/deploy_gcp.sh register` can succeed.
 
 The service scales to zero when idle, so the first request after a pause takes a few seconds, and the demo SQLite
 database re-seeds on a cold start. Set `MIN_INSTANCES=1` while recording.
@@ -105,6 +106,7 @@ that was undone):
 | Gemini cost for the whole session | **₹7.44** (₹13.86 before the cost controls below) → ₹2.5 per executed transaction, ₹3.7 per transaction that stayed completed |
 | Straight-through / owner-approved | 66.7% / 33.3% (by design: one scenario breaches the credit limit) |
 | Re-run 29 Nov 2026 (same suite) | 10/10 pass · avg **1.09 s**, p90 1.38 s · ₹3.73 AI cost per transaction |
+| Re-run 10 Dec 2026 (Cloud Run) | 10/10 pass · avg **1.49 s**, 20 steps, 10 human checkpoints · ₹3.09 AI cost per transaction |
 
 The Live API re-bills the whole context (including earlier audio) on every turn, so AI cost per transaction is the
 number that decides unit economics. At ₹2.5–3.7 it is of the same order as the ~₹3 of counter time a transaction costs
@@ -153,8 +155,11 @@ Use Chrome, allow the microphone; headphones give the cleanest barge-in (the ech
 ### Tests
 ```bash
 cd backend
-python -m pytest tests/ --ignore=tests/qa_manual_verification.py   # 30 unit/integration tests, Gemini mocked
+python -m pytest tests/ --ignore=tests/qa_manual_verification.py   # 35 unit/integration tests, Gemini mocked
 python tests/qa_manual_verification.py                             # live E2E against a running server + real Gemini Live
+
+# enterprise owner agent safety tests (from repo root)
+python -m pytest enterprise_agent/tests/                             # 9 safety-callback tests
 ```
 
 ### Deploy to Google Cloud Run (single container)

@@ -17,3 +17,4 @@ enterprise_agent/
 infrastructure/
 frontend/dist/
 backend/tests/
+media/
