@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BarChart3, Gauge, Hand, IndianRupee, Languages, ShieldAlert, ShieldCheck, Timer, RefreshCw } from 'lucide-react';
+import { BarChart3, Gauge, Hand, IndianRupee, Languages, ShieldAlert, ShieldCheck, Timer, RefreshCw, TrendingUp } from 'lucide-react';
 import { DailyMetrics, ImpactMetrics } from '../../types';
 import { api } from '../../services/api';
 
@@ -17,6 +17,9 @@ const fmt = (v: number | null | undefined, suffix = '') => (v == null ? '-' : `$
 export const AnalyticsPage: React.FC<AnalyticsPageProps> = () => {
   const [impact, setImpact] = useState<ImpactMetrics | null>(null);
   const [loading, setLoading] = useState(false);
+  const [simTxnsPerDay, setSimTxnsPerDay] = useState(15);
+  const [simAvgTicket, setSimAvgTicket] = useState(1200);
+  const [simMissPct, setSimMissPct] = useState(2);
 
   const load = async () => {
     setLoading(true);
@@ -33,6 +36,21 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = () => {
   const langTotal = m ? Object.values(m.languages).reduce((a, b) => a + b, 0) : 0;
   const voiceSec = m?.avg_voice_txn_seconds;
   const savedPct = m && voiceSec ? Math.round(100 * (1 - voiceSec / m.manual_seconds_per_txn)) : null;
+  const valueProtected = (m?.khata_value_captured_inr ?? 0) + (m?.credit_blocked_inr ?? 0);
+  const aiCost = m?.total_ai_cost_inr ?? 0;
+  const costPctOfProtected = valueProtected > 0 && aiCost > 0 ? ((aiCost / valueProtected) * 100).toFixed(2) : null;
+  const protectedPerRupee = valueProtected > 0 && aiCost > 0 ? Math.round(valueProtected / aiCost) : null;
+
+  const measuredMissPct = Number(m?.assumptions?.manual_missed_entry_percent ?? 0);
+  const effectiveMissPct = measuredMissPct > 0 ? measuredMissPct : simMissPct;
+  const measuredCostPerTxn = m?.cost_per_transaction_inr ?? null;
+  const monthlyTxns = simTxnsPerDay * 30;
+  const monthlyCreditGmv = monthlyTxns * simAvgTicket;
+  const monthlyMissSaved = Math.round((monthlyCreditGmv * effectiveMissPct) / 100);
+  const monthlyAiCost = measuredCostPerTxn != null ? Math.round(monthlyTxns * measuredCostPerTxn) : null;
+  const monthlyHoursSaved = voiceSec != null && m
+    ? ((monthlyTxns * Math.max(0, m.manual_seconds_per_txn - voiceSec)) / 3600).toFixed(1)
+    : null;
 
   return (
     <div className="max-w-[1400px] mx-auto p-4 sm:p-6 space-y-6">
@@ -81,7 +99,10 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = () => {
         <p className="text-xs text-slate-300 border-t border-border/60 pt-3">
           {m?.missed_entry_value_avoided_inr != null
             ? <>At the measured manual miss rate of {m.assumptions?.manual_missed_entry_percent}%, about <b className="text-emerald-400">₹{fmt(m.missed_entry_value_avoided_inr)}</b> would have gone unrecorded on paper, against ₹{fmt(m.total_ai_cost_inr)} of AI cost.</>
-            : <>Missed-entry savings appear here once <span className="font-mono">MANUAL_MISSED_ENTRY_PERCENT</span> is set from the field study.</>}
+            : <>Using a <b className="text-slate-200">{simMissPct}%</b> missed-entry scenario below, this session&apos;s ₹{fmt(Math.round(valueProtected))} protected avoids ~<b className="text-emerald-400">₹{fmt(Math.round((valueProtected * simMissPct) / 100))}</b> in unrecorded leakage (override via <span className="font-mono">MANUAL_MISSED_ENTRY_PERCENT</span> after shop field check).</>}
+          {protectedPerRupee != null && costPctOfProtected != null && (
+            <> · <b className="text-emerald-400">₹{fmt(protectedPerRupee)}</b> protected per ₹1 of Gemini cost ({costPctOfProtected}% of value).</>
+          )}
         </p>
       </div>
 
@@ -100,11 +121,68 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = () => {
           <h2 className="text-sm font-bold text-white flex items-center gap-2"><IndianRupee className="w-4 h-4 text-saffron-400" />Unit economics (Gemini Live)</h2>
           <Row k="Total AI cost so far (token usage × list price)" v={`₹${fmt(m?.total_ai_cost_inr)}`} />
           <Row k="AI cost per completed transaction" v={m?.cost_per_transaction_inr != null ? `₹${m.cost_per_transaction_inr}` : '-'} />
-          <Row k="Shop subscription (pricing assumption)" v={`₹${fmt(m?.subscription_price_inr)}/month`} />
-          <Row k="Transactions/month covered by one subscription" v={fmt(m?.breakeven_txns_per_month)} />
+          <Row k="AI cost as % of credit protected" v={costPctOfProtected != null ? `${costPctOfProtected}%` : '-'} />
+          <Row k="Shop subscription (base tier assumption)" v={`₹${fmt(m?.subscription_price_inr)}/month`} />
+          <Row k="Transactions/month covered by base tier" v={fmt(m?.breakeven_txns_per_month)} />
           <p className="text-[11px] text-slate-500 pt-1">
-            Prices: {m?.assumptions?.live_model} audio in ${m?.assumptions?.price_input_audio_usd_per_m}/M tok, audio out ${m?.assumptions?.price_output_audio_usd_per_m}/M tok, ₹{m?.assumptions?.usd_to_inr}/USD. Cost is recorded when a voice session ends.
+            Prices: {m?.assumptions?.live_model} audio in ${m?.assumptions?.price_input_audio_usd_per_m}/M tok, audio out ${m?.assumptions?.price_output_audio_usd_per_m}/M tok, ₹{m?.assumptions?.usd_to_inr}/USD. Usage-tiered pricing keeps gross margin positive above the base tier.
           </p>
+        </div>
+      </div>
+
+      {/* Interactive Monthly ROI & Scale Simulator */}
+      <div className="p-5 sm:p-6 rounded-3xl bg-surface border border-border space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-white flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-emerald-400" />Monthly Shop ROI &amp; Scale Projection (Scenario Simulator)
+            </h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">
+              Combines measured AI cost/latency from this deployment with adjustable shop volume assumptions (cash sales excluded).
+            </p>
+          </div>
+          <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-background border border-border text-slate-300">
+            {monthlyTxns.toLocaleString('en-IN')} credit txns/mo · ₹{monthlyCreditGmv.toLocaleString('en-IN')} khata GMV
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <Slider label="Credit sales + payments / day" value={simTxnsPerDay} min={5} max={60} step={1} unit=" txns" onChange={setSimTxnsPerDay} />
+          <Slider label="Average credit ticket" value={simAvgTicket} min={300} max={5000} step={100} prefix="₹" onChange={setSimAvgTicket} />
+          <Slider
+            label={measuredMissPct > 0 ? 'Missed-entry rate (measured)' : 'Missed-entry rate (scenario)'}
+            value={effectiveMissPct}
+            min={0.5}
+            max={10}
+            step={0.5}
+            unit="%"
+            disabled={measuredMissPct > 0}
+            onChange={setSimMissPct}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+          <Money
+            label="Estimated monthly leakage avoided"
+            value={monthlyMissSaved}
+            sub={`${effectiveMissPct}% of ₹${monthlyCreditGmv.toLocaleString('en-IN')} monthly credit flow`}
+            tone="text-emerald-400"
+          />
+          <Money
+            label="Projected monthly Gemini Live cost"
+            value={monthlyAiCost}
+            sub={measuredCostPerTxn != null ? `${monthlyTxns} txns × ₹${measuredCostPerTxn} measured/txn` : 'Run 1 voice txn to populate measured cost/txn'}
+            tone="text-saffron-400"
+          />
+          <div className="p-4 rounded-2xl bg-background/60 border border-border/60">
+            <div className="text-[11px] font-semibold text-slate-400 mb-1">Counter time saved / month</div>
+            <div className="text-2xl font-display font-bold text-cyan-300">{monthlyHoursSaved != null ? `${monthlyHoursSaved} hrs` : '-'}</div>
+            <p className="text-[11px] text-slate-500 mt-1.5">
+              {monthlyAiCost != null && monthlyAiCost > 0
+                ? `Projected ${Math.round(monthlyMissSaved / monthlyAiCost)}× return on AI cost (before bad-credit blocks)`
+                : 'Measured voice duration vs manual baseline'}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -152,4 +230,26 @@ const Bar: React.FC<{ label: string; seconds: number; max: number; cls: string; 
     <div className="flex justify-between text-[11px] text-slate-400"><span>{label}</span><span className="font-mono text-slate-200">{unit ? `${seconds}${unit}` : ''}</span></div>
     <div className="h-2.5 rounded-full bg-background overflow-hidden"><div className={`h-full rounded-full ${cls}`} style={{ width: `${Math.min(100, (100 * seconds) / Math.max(max, 1))}%` }} /></div>
   </div>
+);
+
+const Slider: React.FC<{
+  label: string; value: number; min: number; max: number; step: number;
+  unit?: string; prefix?: string; disabled?: boolean; onChange: (v: number) => void;
+}> = ({ label, value, min, max, step, unit = '', prefix = '', disabled, onChange }) => (
+  <label className="block p-3 rounded-2xl bg-background/60 border border-border/60 space-y-2">
+    <div className="flex justify-between text-[11px] text-slate-400">
+      <span>{label}</span>
+      <span className="font-mono font-semibold text-white">{prefix}{value.toLocaleString('en-IN')}{unit}</span>
+    </div>
+    <input
+      type="range"
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(Number(e.target.value))}
+      className="w-full accent-saffron-500 cursor-pointer disabled:opacity-50"
+    />
+  </label>
 );
