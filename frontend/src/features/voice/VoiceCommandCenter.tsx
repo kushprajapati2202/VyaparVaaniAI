@@ -177,6 +177,8 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
       if (socketRef.current !== ws) return;  // only the current socket may trigger a reconnect
       modeRef.current = 'offline';
       setMode('offline');
+      setAgentSpeaking(false);
+      setPartial({ user: '', agent: '' });
       if (!unmountedRef.current) reconnectTimerRef.current = setTimeout(connectWebSocket, 3000);
     };
   }, []);

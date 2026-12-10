@@ -308,3 +308,13 @@ async def test_live_loop_tool_call_audio_and_barge_in(factory):
     assert h.tokens == {"input_audio": 1000} and h.cost_usd() > 0
     types_sent = [e["type"] for e in ws.sent]
     assert "tool_call" in types_sent and "action_update" in types_sent and "turn_complete" in types_sent
+
+
+@pytest.mark.asyncio
+async def test_stacked_gujarati_honorific_suffixes(kit):
+    r = await kit.execute("get_customer_khata", {"customer_name": "અમિતભાઈને"})
+    assert r["success"] and r["customer"] == "Amit Shah"
+
+    amb = await kit.execute("propose_order", {"customer_name": "કિરણભાઈને", "items": [
+        {"product_name": "Oil", "quantity": 2}]})
+    assert not amb["success"] and amb["error_code"] == "MULTIPLE_MATCHES"

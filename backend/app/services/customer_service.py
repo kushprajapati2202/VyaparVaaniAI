@@ -71,10 +71,15 @@ class CustomerService:
     @staticmethod
     def _normalize(query: str) -> str:
         q = query.strip().lower()
-        for suffix in HONORIFIC_SUFFIXES:
-            if q.endswith(suffix) and len(q) > len(suffix) + 1:
-                q = q[: -len(suffix)].strip()
-                break
+        # Strip stacked suffixes such as "અમિતભાઈને" -> "અમિતભાઈ" -> "અમિત"
+        changed = True
+        while changed:
+            changed = False
+            for suffix in HONORIFIC_SUFFIXES:
+                if q.endswith(suffix) and len(q) > len(suffix) + 1:
+                    q = q[: -len(suffix)].strip()
+                    changed = True
+                    break
         return FIRST_NAME_TRANSLIT.get(q, q)
 
     @staticmethod
