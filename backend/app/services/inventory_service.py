@@ -8,6 +8,8 @@ PRODUCT_ALIASES = {
     # Rice / Chawal / Chokha
     "ચોખા": "Rice",
     "ચોખાં": "Rice",
+    "chokha": "Rice",
+    "chokhaa": "Rice",
     "chawal": "Rice",
     "chaval": "Rice",
     "rice": "Rice",
@@ -15,12 +17,15 @@ PRODUCT_ALIASES = {
     # Sugar / Khand / Cheeni
     "ખાંડ": "Sugar",
     "khand": "Sugar",
+    "khaand": "Sugar",
     "cheeni": "Sugar",
     "chini": "Sugar",
+    "shakkar": "Sugar",
     "sugar": "Sugar",
     # Wheat / Ghau / Gehun
     "ઘઉં": "Wheat",
     "ghau": "Wheat",
+    "ghaun": "Wheat",
     "gehun": "Wheat",
     "gehu": "Wheat",
     "wheat": "Wheat",
@@ -36,11 +41,16 @@ PRODUCT_ALIASES = {
     "તુવેર દાળ": "Toor dal",
     "toor dal": "Toor dal",
     "tuver dal": "Toor dal",
+    "tuver": "Toor dal",
+    "toor": "Toor dal",
     "dal": "Toor dal",
+    "daal": "Toor dal",
     "arhar": "Toor dal",
-    # Tea / Chai
+    # Tea / Chai / Cha
     "ચા": "Tea",
+    "cha": "Tea",
     "chai": "Tea",
+    "chay": "Tea",
     "tea": "Tea",
     # Devanagari (Hindi)
     "चावल": "Rice",

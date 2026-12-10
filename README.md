@@ -155,8 +155,9 @@ Use Chrome, allow the microphone; headphones give the cleanest barge-in (the ech
 ### Tests
 ```bash
 cd backend
-python -m pytest tests/ --ignore=tests/qa_manual_verification.py   # 35 unit/integration tests, Gemini mocked
+python -m pytest tests/ --ignore=tests/qa_manual_verification.py   # 37 unit/integration tests, Gemini mocked
 python tests/qa_manual_verification.py                             # live E2E against a running server + real Gemini Live
+python tests/qa_audio_e2e.py                                       # real PCM16 audio-to-audio + noise E2E against Gemini Live
 
 # enterprise owner agent safety tests (from repo root)
 python -m pytest enterprise_agent/tests/                             # 9 safety-callback tests

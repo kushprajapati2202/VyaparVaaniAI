@@ -254,9 +254,10 @@ async def test_rule_based_fallback_brain(kit, factory):
     brain = RuleBasedBrain(kit)
     reply = await brain.respond("રાહુલને 10 કિલો ચોખા આપો")
     assert "Rahul Patel" in reply and "કન્ફર્મ" in reply
-    await brain.respond("wait, 15 kilo chokha")  # Latin 'chokha' not an alias -> no change applied
+    await brain.respond("wait, 15 kilo paneer")  # unknown item -> no change applied
+    await brain.respond("wait, 15 kilo chokha")  # Gujarati Latin alias -> updates pending order to 15 kg
     await brain.respond("હા")
-    assert await stock(factory, "Rice") == 90.0
+    assert await stock(factory, "Rice") == 85.0
     assert "Kiran" in await brain.respond("kiran ko 2 kilo sugar")
 
 
@@ -318,3 +319,13 @@ async def test_stacked_gujarati_honorific_suffixes(kit):
     amb = await kit.execute("propose_order", {"customer_name": "કિરણભાઈને", "items": [
         {"product_name": "Oil", "quantity": 2}]})
     assert not amb["success"] and amb["error_code"] == "MULTIPLE_MATCHES"
+
+
+@pytest.mark.asyncio
+async def test_gujarati_latin_product_aliases(kit):
+    r = await kit.execute("propose_order", {"customer_name": "Rahul", "items": [
+        {"product_name": "chokha", "quantity": 2},
+        {"product_name": "cha", "quantity": 1},
+        {"product_name": "tuver", "quantity": 1},
+    ]})
+    assert r["success"] and r["total_amount"] == 2 * 60 + 320 + 140
