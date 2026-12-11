@@ -5,17 +5,24 @@ Understanding: Gemini text model with the same tools (if a key exists), else a r
 Speech output: edge-tts (MP3, sent as base64 JSON). All writes still go through AgentToolkit, so
 read-back / confirm / undo / approvals behave exactly as in live mode.
 """
+import asyncio
 import base64
 import logging
 import re
 import time
+import uuid
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Dict, List, Optional
 
 from google.genai import types
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.agent.events import event_bus
 from app.agent.prompts import SYSTEM_INSTRUCTION
-from app.agent.toolkit import TOOL_DECLARATIONS, model_view
+from app.agent.toolkit import AgentToolkit, TOOL_DECLARATIONS, model_view
 from app.core.config import settings
+from app.core.database import AsyncSessionLocal
+from app.models.models import SessionStatus, VoiceSession
 from app.services.customer_service import NAME_ALIASES
 from app.services.inventory_service import PRODUCT_ALIASES
 
@@ -198,19 +205,50 @@ class RuleBasedBrain:
         return "OK"
 
 
+def create_fallback_brain(toolkit) -> Any:
+    """Return GeminiTextBrain when Gemini credentials are configured, else RuleBasedBrain."""
+    from app.services.voice_engine import gemini_configured
+    if gemini_configured():
+        try:
+            return GeminiTextBrain(toolkit)
+        except Exception:
+            logger.exception("Gemini text brain unavailable")
+    return RuleBasedBrain(toolkit)
+
+
+async def synthesize_tts_b64(text: str, lang: str, should_abort=None) -> Optional[str]:
+    """Synthesize speech as base64 MP3 via edge-tts, returning None if unavailable or aborted."""
+    try:
+        import edge_tts
+        buf = bytearray()
+        async for chunk in edge_tts.Communicate(text, TTS_VOICES.get(lang, TTS_VOICES["en"])).stream():
+            if should_abort and should_abort():
+                return None
+            if chunk["type"] == "audio":
+                buf.extend(chunk["data"])
+        if buf and not (should_abort and should_abort()):
+            return base64.b64encode(bytes(buf)).decode()
+    except Exception as e:
+        logger.warning("edge-tts unavailable: %s", e)
+    return None
+
+
+def format_approval_system_text(event: Dict[str, Any]) -> str:
+    """Format an owner approval_resolved event as a counter system instruction."""
+    verdict = "APPROVED" if event.get("approved") else "REJECTED"
+    via = " remotely via Gemini Enterprise" if event.get("channel") == "GEMINI_ENTERPRISE" else ""
+    return (
+        f"[SYSTEM EVENT] Owner{via} {verdict} order {event.get('order_number')} for {event.get('customer_name')} "
+        f"(₹{(event.get('total_amount') or 0):,.0f}). Notes: {event.get('approver_notes') or 'none'}. "
+        f"Updated khata balance: ₹{(event.get('updated_outstanding_balance') or 0):,.0f}. Tell the shopkeeper now."
+    )
+
+
 class FallbackAgent:
     def __init__(self, handler: "VoiceSessionHandler", reason: str) -> None:
         self.h = handler
         self.reason = reason
-        self.brain = None
-        from app.services.voice_engine import gemini_configured
-        if gemini_configured():
-            try:
-                self.brain = GeminiTextBrain(handler.toolkit)
-            except Exception:
-                logger.exception("Gemini text brain unavailable")
-        if self.brain is None:
-            self.brain = RuleBasedBrain(handler.toolkit)
+        self.brain = create_fallback_brain(handler.toolkit)
         self.lang = "gu"
         self._interrupted = False
 
@@ -263,15 +301,164 @@ class FallbackAgent:
         self.h.transcript.append(f"AGENT: {text}")
         await self.h.send_event({"type": "transcript", "role": "agent", "text": text, "is_final": True})
         await self.h.send_event({"type": "turn_complete"})
+        audio_b64 = await synthesize_tts_b64(text, lang, should_abort=lambda: self._interrupted)
+        if audio_b64:
+            await self.h.send_event({"type": "audio_mp3", "data": audio_b64})
+
+
+class HttpFallbackSession:
+    """Turn-based HTTPS fallback session when WebSocket upgrades are blocked by a proxy/firewall."""
+
+    def __init__(self, session_id: str, session_factory: async_sessionmaker = AsyncSessionLocal) -> None:
+        self.session_id = session_id
+        self.session_factory = session_factory
+        self._events: List[Dict[str, Any]] = []
+        self.toolkit = AgentToolkit(session_id, self._emit, session_factory)
+        self.brain = create_fallback_brain(self.toolkit)
+        self.lang = "gu"
+        self.transcript: List[str] = []
+        self.last_active = time.monotonic()
+        self._lock = asyncio.Lock()
+        self._bus_q = event_bus.subscribe()
+        self._closed = False
+
+    async def _emit(self, event: Dict[str, Any]) -> None:
+        self._events.append(event)
+
+    def _pop_events(self) -> List[Dict[str, Any]]:
+        out = list(self._events)
+        self._events.clear()
+        return out
+
+    async def _speak_to_events(self, text: str, lang: str) -> None:
+        self.transcript.append(f"AGENT: {text}")
+        await self._emit({"type": "transcript", "role": "agent", "text": text, "is_final": True})
+        await self._emit({"type": "turn_complete"})
+        audio_b64 = await synthesize_tts_b64(text, lang)
+        if audio_b64:
+            await self._emit({"type": "audio_mp3", "data": audio_b64})
+
+    async def _drain_bus_locked(self) -> None:
+        while not self._bus_q.empty():
+            event = self._bus_q.get_nowait()
+            if event.get("type") != "approval_resolved":
+                continue
+            action = await self.toolkit.on_approval_resolved(event)
+            await self._emit(event)
+            if action is None and event.get("voice_session_id") != self.session_id:
+                continue
+            sys_text = format_approval_system_text(event)
+            if isinstance(self.brain, GeminiTextBrain):
+                try:
+                    reply = await self.brain.respond(sys_text)
+                except Exception:
+                    logger.exception("Gemini text brain failed on approval event")
+                    reply = sys_text.replace("[SYSTEM EVENT] ", "").split(" Tell the shopkeeper")[0]
+            else:
+                reply = sys_text.replace("[SYSTEM EVENT] ", "").split(" Tell the shopkeeper")[0]
+            await self._speak_to_events(reply or "Approval updated.", self.lang)
+
+    async def start(self) -> List[Dict[str, Any]]:
+        async with self._lock:
+            self.last_active = time.monotonic()
+            await self._emit({
+                "type": "session_started",
+                "session_id": self.session_id,
+                "mode": "fallback",
+                "transport": "http",
+                "reason": "WebSocket blocked on network; switched to HTTPS fallback",
+                "brain": type(self.brain).__name__,
+                "stt": "browser",
+            })
+            await self._speak_to_events("નમસ્તે! હું વ્યાપારવાણી છું. કયો ઓર્ડર કે જમા કરવાનું છે?", "gu")
+            return self._pop_events()
+
+    async def handle_turn(self, text: str) -> List[Dict[str, Any]]:
+        clean = text.strip()
+        async with self._lock:
+            self.last_active = time.monotonic()
+            await self._drain_bus_locked()
+            self.lang = detect_script(clean)
+            await self._emit({"type": "transcript", "role": "user", "text": clean, "is_final": True})
+            self.transcript.append(f"USER: {clean}")
+            t0 = time.perf_counter()
+            try:
+                reply = await self.brain.respond(clean)
+            except Exception as e:
+                logger.exception("HTTP fallback brain failed")
+                if isinstance(self.brain, GeminiTextBrain):
+                    self.brain = RuleBasedBrain(self.toolkit)
+                    reply = await self.brain.respond(clean)
+                else:
+                    reply = f"Error: {e}"
+            ms = round((time.perf_counter() - t0) * 1000)
+            await self._emit({"type": "latency", "ms": ms})
+            await self.toolkit.record_metric("response_latency_ms", ms, "fallback")
+            await self._speak_to_events(reply or "…", detect_script(reply) if reply else self.lang)
+            return self._pop_events()
+
+    async def poll_events(self) -> List[Dict[str, Any]]:
+        async with self._lock:
+            self.last_active = time.monotonic()
+            await self._drain_bus_locked()
+            return self._pop_events()
+
+    async def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        event_bus.unsubscribe(self._bus_q)
         try:
-            import edge_tts
-            buf = bytearray()
-            async for chunk in edge_tts.Communicate(text, TTS_VOICES.get(lang, TTS_VOICES["en"])).stream():
-                if self._interrupted:
-                    return
-                if chunk["type"] == "audio":
-                    buf.extend(chunk["data"])
-            if buf and not self._interrupted:
-                await self.h.send_event({"type": "audio_mp3", "data": base64.b64encode(bytes(buf)).decode()})
-        except Exception as e:
-            logger.warning("edge-tts unavailable: %s", e)
+            async with self.session_factory() as db:
+                vs = await db.get(VoiceSession, self.session_id)
+                if vs:
+                    vs.status = SessionStatus.COMPLETED.value
+                    vs.transcript = "\n".join(self.transcript)[-20000:]
+                    vs.ended_at = datetime.now(timezone.utc)
+                    vs.language = "multi"
+                    await db.commit()
+        except Exception:
+            logger.exception("Failed to persist HTTP fallback voice session")
+
+
+class HttpFallbackRegistry:
+    """Bounded in-memory registry for active HTTPS fallback sessions with idle TTL eviction."""
+
+    def __init__(self, max_sessions: int = 100, ttl_seconds: int = 1800) -> None:
+        self._sessions: Dict[str, HttpFallbackSession] = {}
+        self._max_sessions = max_sessions
+        self._ttl_seconds = ttl_seconds
+
+    async def _evict_expired(self) -> None:
+        now = time.monotonic()
+        expired = [sid for sid, s in self._sessions.items() if now - s.last_active > self._ttl_seconds]
+        for sid in expired:
+            sess = self._sessions.pop(sid, None)
+            if sess:
+                await sess.close()
+        while len(self._sessions) >= self._max_sessions:
+            oldest_sid = min(self._sessions, key=lambda k: self._sessions[k].last_active)
+            sess = self._sessions.pop(oldest_sid, None)
+            if sess:
+                await sess.close()
+
+    async def create(self, session_factory: async_sessionmaker = AsyncSessionLocal) -> HttpFallbackSession:
+        await self._evict_expired()
+        session_id = str(uuid.uuid4())
+        async with session_factory() as db:
+            db.add(VoiceSession(id=session_id, language="multi", status=SessionStatus.ACTIVE.value))
+            await db.commit()
+        sess = HttpFallbackSession(session_id=session_id, session_factory=session_factory)
+        self._sessions[session_id] = sess
+        return sess
+
+    def get(self, session_id: str) -> Optional[HttpFallbackSession]:
+        return self._sessions.get(session_id)
+
+    async def remove(self, session_id: str) -> None:
+        sess = self._sessions.pop(session_id, None)
+        if sess:
+            await sess.close()
+
+
+http_fallback_registry = HttpFallbackRegistry()

@@ -126,11 +126,12 @@ TOOL_DECLARATIONS: List[Dict[str, Any]] = [
     {
         "name": "undo_last_action",
         "description": (
-            "Reverse the most recent CONFIRMED order or payment from this session (restores stock and khata). "
-            "Use when the user says 'undo', 'galti ho gayi', 'woh cancel karo', 'પાછું કરો'. Confirm with the user before calling."
+            "Reverse the most recent CONFIRMED order or payment from this session (the backend already remembers it even after "
+            "a context reset; restores stock and khata). Confirm briefly if ambiguous, then call immediately when the user asks to "
+            "undo ('undo', 'galti ho gayi', 'woh payment/order cancel karo', 'પાછું કરો')—do NOT ask which transaction or demand a reason."
         ),
         "parameters": {"type": "OBJECT", "properties": {
-            "reason": {"type": "STRING", "description": "Short reason as stated by the user"}
+            "reason": {"type": "STRING", "description": "Optional short reason (defaults to 'Shopkeeper requested undo'). Never delay undo to ask for one."}
         }},
     },
     {

@@ -80,5 +80,34 @@ export const api = {
     const res = await fetch(`${API_BASE}/inventory/restock`, { method: 'POST' });
     if (!res.ok) throw new Error('Failed to restock catalogue');
     return res.json();
+  },
+
+  async startVoiceFallback(): Promise<{ session_id: string; events: any[] }> {
+    const res = await fetch(`${API_BASE}/voice/fallback/start`, { method: 'POST' });
+    if (!res.ok) throw new Error('Failed to start HTTP fallback voice session');
+    return res.json();
+  },
+
+  async sendVoiceFallbackTurn(sessionId: string, text: string): Promise<{ session_id: string; events: any[] }> {
+    const res = await fetch(`${API_BASE}/voice/fallback/${encodeURIComponent(sessionId)}/turn`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    if (!res.ok) throw new Error(`Fallback turn failed (${res.status})`);
+    return res.json();
+  },
+
+  async pollVoiceFallbackEvents(sessionId: string): Promise<{ session_id: string; events: any[] }> {
+    const res = await fetch(`${API_BASE}/voice/fallback/${encodeURIComponent(sessionId)}/events`);
+    if (!res.ok) throw new Error(`Fallback poll failed (${res.status})`);
+    return res.json();
+  },
+
+  closeVoiceFallback(sessionId: string): void {
+    fetch(`${API_BASE}/voice/fallback/${encodeURIComponent(sessionId)}/close`, {
+      method: 'POST',
+      keepalive: true
+    }).catch(() => undefined);
   }
 };

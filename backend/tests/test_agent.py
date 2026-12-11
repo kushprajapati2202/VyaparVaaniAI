@@ -329,3 +329,63 @@ async def test_gujarati_latin_product_aliases(kit):
         {"product_name": "tuver", "quantity": 1},
     ]})
     assert r["success"] and r["total_amount"] == 2 * 60 + 320 + 140
+
+
+@pytest.mark.asyncio
+async def test_http_fallback_session_and_live_upgrade_notice(factory, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.agent.events import event_bus
+    import app.agent.fallback as fb
+    import app.api.v1.endpoints.voice as voice_ep
+    from app.main import app
+
+    # Isolate HTTP fallback DB & brain from external Gemini/edge-tts network calls
+    monkeypatch.setattr(voice_ep, "AsyncSessionLocal", factory)
+    monkeypatch.setattr(fb, "create_fallback_brain", lambda tk: RuleBasedBrain(tk))
+    async def _no_tts(*_args, **_kwargs):
+        return None
+    monkeypatch.setattr(fb, "synthesize_tts_b64", _no_tts)
+
+    client = TestClient(app)
+
+    # 1. Plain HTTP GET on /api/v1/voice/live returns 426 instead of 404
+    r_live = client.get("/api/v1/voice/live")
+    assert r_live.status_code == 426
+    assert r_live.headers.get("upgrade") == "websocket"
+
+    # 2. Start HTTPS fallback session
+    r_start = client.post("/api/v1/voice/fallback/start")
+    assert r_start.status_code == 200
+    start_data = r_start.json()
+    sid = start_data["session_id"]
+    assert any(e["type"] == "session_started" and e["mode"] == "fallback" and e.get("transport") == "http"
+               for e in start_data["events"])
+
+    # 3. Propose & confirm order over HTTP fallback turns
+    r_turn1 = client.post(f"/api/v1/voice/fallback/{sid}/turn", json={"text": "રાહુલને 10 કિલો ચોખા આપો"})
+    assert r_turn1.status_code == 200
+    ev1 = r_turn1.json()["events"]
+    assert any(e["type"] == "action_update" and e["action"]["status"] == "AWAITING_CONFIRMATION" for e in ev1)
+
+    r_turn2 = client.post(f"/api/v1/voice/fallback/{sid}/turn", json={"text": "હા"})
+    assert r_turn2.status_code == 200
+    assert await stock(factory, "Rice") == 90.0
+
+    # 4. Owner approval event arrives on poll
+    event_bus.publish({
+        "type": "approval_resolved",
+        "voice_session_id": sid,
+        "approved": True,
+        "order_number": "ORD-999",
+        "customer_name": "Rahul Patel",
+        "total_amount": 600.0,
+        "approver_notes": "Approved",
+        "updated_outstanding_balance": 600.0,
+    })
+    r_poll = client.get(f"/api/v1/voice/fallback/{sid}/events")
+    assert r_poll.status_code == 200
+    assert any(e["type"] == "approval_resolved" and e["order_number"] == "ORD-999" for e in r_poll.json()["events"])
+
+    r_close = client.post(f"/api/v1/voice/fallback/{sid}/close")
+    assert r_close.status_code == 200
+    assert client.get(f"/api/v1/voice/fallback/{sid}/events").status_code == 404

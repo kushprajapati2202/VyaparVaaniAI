@@ -3,7 +3,7 @@ import {
   Mic, MicOff, Volume2, Sparkles, Send, Zap, Receipt, Gauge, IndianRupee, Radio, ShieldCheck, Ear,
 } from 'lucide-react';
 import { ActivityEntry, AgentAction, VoiceMessage } from '../../types';
-import { VOICE_WS_URL } from '../../services/api';
+import { api, VOICE_WS_URL } from '../../services/api';
 import { MicStreamer, PcmPlayer, base64ToArrayBuffer, createBrowserRecognizer } from './audio';
 import { ParchiCard } from './ParchiCard';
 import { ActivityTimeline } from './ActivityTimeline';
@@ -50,6 +50,8 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
   const [error, setError] = useState<string | null>(null);
   const [waveTick, setWaveTick] = useState(0);
   const [samplesOpen, setSamplesOpen] = useState(true);
+  const [transport, setTransport] = useState<'ws' | 'http'>('ws');
+  const [sendingTurn, setSendingTurn] = useState(false);
 
   const socketRef = useRef<WebSocket | null>(null);
   const playerRef = useRef<PcmPlayer | null>(null);
@@ -58,6 +60,12 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
   const modeRef = useRef<Mode>('connecting');
   const echoGuardRef = useRef(true);
   const reconnectTimerRef = useRef<any>(null);
+  const httpPollTimerRef = useRef<any>(null);
+  const httpRetryTimerRef = useRef<any>(null);
+  const transportRef = useRef<'ws' | 'http'>('ws');
+  const wsEverOpenedRef = useRef(false);
+  const wsFailCountRef = useRef(0);
+  const httpSessionIdRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const unmountedRef = useRef(false);
 
@@ -158,13 +166,78 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
   useEffect(() => { handlerRef.current = handleServerEvent; }, [handleServerEvent]);
   useEffect(() => { onModeChange?.(mode); }, [mode, onModeChange]);
 
+  const stopHttpFallback = useCallback(() => {
+    if (httpPollTimerRef.current) clearInterval(httpPollTimerRef.current);
+    httpPollTimerRef.current = null;
+    if (httpRetryTimerRef.current) clearTimeout(httpRetryTimerRef.current);
+    httpRetryTimerRef.current = null;
+    if (httpSessionIdRef.current) {
+      api.closeVoiceFallback(httpSessionIdRef.current);
+      httpSessionIdRef.current = null;
+    }
+  }, []);
+
+  const activateHttpFallback = useCallback(async () => {
+    if (unmountedRef.current) return;
+    if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    reconnectTimerRef.current = null;
+    stopHttpFallback();
+    const prevWs = socketRef.current;
+    socketRef.current = null;
+    prevWs?.close();
+
+    transportRef.current = 'http';
+    setTransport('http');
+    modeRef.current = 'connecting';
+    setMode('connecting');
+
+    try {
+      const res = await api.startVoiceFallback();
+      if (unmountedRef.current) {
+        api.closeVoiceFallback(res.session_id);
+        return;
+      }
+      httpSessionIdRef.current = res.session_id;
+      for (const ev of res.events || []) handlerRef.current(ev);
+
+      httpPollTimerRef.current = setInterval(async () => {
+        const sid = httpSessionIdRef.current;
+        if (!sid || transportRef.current !== 'http' || unmountedRef.current) return;
+        try {
+          const polled = await api.pollVoiceFallbackEvents(sid);
+          for (const ev of polled.events || []) handlerRef.current(ev);
+        } catch (err: any) {
+          if (String(err?.message || '').includes('404')) {
+            httpSessionIdRef.current = null;
+            activateHttpFallback();
+          }
+        }
+      }, 4000);
+    } catch {
+      if (unmountedRef.current) return;
+      modeRef.current = 'offline';
+      setMode('offline');
+      setError('Voice backend unreachable. Retrying connection…');
+      httpRetryTimerRef.current = setTimeout(activateHttpFallback, 6000);
+    }
+  }, [stopHttpFallback]);
+
   const connectWebSocket = useCallback(() => {
     if (unmountedRef.current) return;
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+    stopHttpFallback();
+    transportRef.current = 'ws';
+    setTransport('ws');
+    modeRef.current = 'connecting';
     setMode('connecting');
     const ws = new WebSocket(VOICE_WS_URL);
     ws.binaryType = 'arraybuffer';
     socketRef.current = ws;
+    ws.onopen = () => {
+      if (socketRef.current !== ws) return;
+      wsEverOpenedRef.current = true;
+      wsFailCountRef.current = 0;
+    };
     ws.onmessage = (event) => {
       if (socketRef.current !== ws) return;  // late message from a replaced socket
       if (typeof event.data === 'string') {
@@ -176,13 +249,26 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
     };
     ws.onclose = () => {
       if (socketRef.current !== ws) return;  // only the current socket may trigger a reconnect
-      modeRef.current = 'offline';
-      setMode('offline');
+      if (unmountedRef.current) return;
+      wsFailCountRef.current += 1;
       setAgentSpeaking(false);
       setPartial({ user: '', agent: '' });
-      if (!unmountedRef.current) reconnectTimerRef.current = setTimeout(connectWebSocket, 3000);
+      // If WebSocket upgrade is blocked/stripped by a proxy (e.g. 404/426), switch to HTTPS fallback cleanly.
+      if ((!wsEverOpenedRef.current && wsFailCountRef.current >= 2) || wsFailCountRef.current >= 3) {
+        activateHttpFallback();
+        return;
+      }
+      modeRef.current = 'offline';
+      setMode('offline');
+      reconnectTimerRef.current = setTimeout(connectWebSocket, wsEverOpenedRef.current ? 3000 : 1200);
     };
-  }, []);
+  }, [activateHttpFallback, stopHttpFallback]);
+
+  const retryLiveWebSocket = () => {
+    wsEverOpenedRef.current = false;
+    wsFailCountRef.current = 0;
+    connectWebSocket();
+  };
 
   useEffect(() => {
     unmountedRef.current = false;
@@ -192,6 +278,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
       unmountedRef.current = true;
       clearInterval(speakingPoll);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      stopHttpFallback();
       micRef.current?.stop();
       recognizerRef.current?.stop?.();
       const ws = socketRef.current;
@@ -200,7 +287,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
       playerRef.current?.close();
       playerRef.current = null;
     };
-  }, [connectWebSocket]);
+  }, [connectWebSocket, stopHttpFallback]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -217,11 +304,38 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
   };
 
-  const sendUtterance = (text: string) => {
-    if (!text.trim()) return;
-    player().resume();
-    sendJson({ type: 'user_text', text });
-    setInputUtterance('');
+  const sendUtterance = async (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    await player().resume();
+    if (transportRef.current === 'http' && httpSessionIdRef.current) {
+      if (sendingTurn) return;
+      setError(null);
+      setInputUtterance('');
+      setSendingTurn(true);
+      try {
+        const res = await api.sendVoiceFallbackTurn(httpSessionIdRef.current, trimmed);
+        for (const ev of res.events || []) handlerRef.current(ev);
+      } catch (err: any) {
+        if (String(err?.message || '').includes('404')) {
+          httpSessionIdRef.current = null;
+          setError('Fallback session expired — reconnecting. Please resend.');
+          activateHttpFallback();
+        } else {
+          setError(err?.message || 'Failed to reach voice assistant');
+        }
+      } finally {
+        setSendingTurn(false);
+      }
+      return;
+    }
+    const ws = socketRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: 'user_text', text: trimmed }));
+      setInputUtterance('');
+    } else {
+      setError('Connecting to voice assistant — please wait a second and try again.');
+    }
   };
 
   const startMic = async () => {
@@ -267,7 +381,8 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
 
   const stopAgent = () => {
     playerRef.current?.flush();
-    sendJson({ type: 'user_interruption' });
+    setAgentSpeaking(false);
+    if (transportRef.current === 'ws') sendJson({ type: 'user_interruption' });
   };
 
   const lastLatency = latencies.length ? latencies[latencies.length - 1] : null;
@@ -275,7 +390,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
   const modeBadge = {
     connecting: { text: 'Connecting…', cls: 'bg-slate-700 text-slate-300', dot: 'bg-slate-400' },
     live: { text: `Gemini Live · ${model}`, cls: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30', dot: 'bg-emerald-400 animate-pulse' },
-    fallback: { text: `Fallback · ${model}`, cls: 'bg-amber-500/10 text-amber-300 border-amber-500/30', dot: 'bg-amber-400' },
+    fallback: { text: `Fallback · ${model}${transport === 'http' ? ' · HTTPS' : ''}`, cls: 'bg-amber-500/10 text-amber-300 border-amber-500/30', dot: 'bg-amber-400' },
     offline: { text: 'Offline · retrying', cls: 'bg-rose-500/10 text-rose-300 border-rose-500/30', dot: 'bg-rose-400' },
   }[mode];
 
@@ -293,6 +408,11 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
         <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 text-[11px] font-mono w-full lg:w-auto">
           <div className="flex items-center gap-2">
             <span className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border ${modeBadge.cls}`}><span className={`w-2 h-2 rounded-full ${modeBadge.dot}`} />{modeBadge.text}</span>
+            {transport === 'http' && mode === 'fallback' && (
+              <button onClick={retryLiveWebSocket} className="px-2.5 py-1.5 rounded-xl border border-border bg-background hover:border-saffron-500/40 text-slate-300 hover:text-saffron-300 transition-colors" title="Retry direct Gemini Live WebSocket">
+                Retry live
+              </button>
+            )}
             <button onClick={stopAgent} className="sm:hidden flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold active:scale-95">
               <Zap className="w-3.5 h-3.5" />Stop
             </button>
@@ -365,7 +485,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
                 placeholder="Too noisy? Type instead: 'રાહુલને 10 કિલો ચોખા આપો'"
                 className="flex-1 min-w-0 bg-background/80 border border-border rounded-xl px-3 sm:px-4 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-saffron-500"
               />
-              <button onClick={() => sendUtterance(inputUtterance)} className="px-3.5 py-2.5 rounded-xl bg-saffron-500 hover:bg-saffron-600 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0"><Send className="w-3.5 h-3.5" />Send</button>
+              <button onClick={() => sendUtterance(inputUtterance)} disabled={sendingTurn} className="px-3.5 py-2.5 rounded-xl bg-saffron-500 hover:bg-saffron-600 disabled:opacity-50 text-slate-950 font-bold text-xs flex items-center gap-1.5 shrink-0"><Send className="w-3.5 h-3.5" />{sendingTurn ? 'Sending…' : 'Send'}</button>
             </div>
           </div>
 
