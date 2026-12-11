@@ -60,6 +60,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
   const modeRef = useRef<Mode>('connecting');
   const echoGuardRef = useRef(true);
   const reconnectTimerRef = useRef<any>(null);
+  const wsPingTimerRef = useRef<any>(null);
   const httpPollTimerRef = useRef<any>(null);
   const httpRetryTimerRef = useRef<any>(null);
   const transportRef = useRef<'ws' | 'http'>('ws');
@@ -237,6 +238,10 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
       if (socketRef.current !== ws) return;
       wsEverOpenedRef.current = true;
       wsFailCountRef.current = 0;
+      if (wsPingTimerRef.current) clearInterval(wsPingTimerRef.current);
+      wsPingTimerRef.current = setInterval(() => {
+        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping', ts: Date.now() }));
+      }, 25000);
     };
     ws.onmessage = (event) => {
       if (socketRef.current !== ws) return;  // late message from a replaced socket
@@ -249,6 +254,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
     };
     ws.onclose = () => {
       if (socketRef.current !== ws) return;  // only the current socket may trigger a reconnect
+      if (wsPingTimerRef.current) { clearInterval(wsPingTimerRef.current); wsPingTimerRef.current = null; }
       if (unmountedRef.current) return;
       wsFailCountRef.current += 1;
       setAgentSpeaking(false);
@@ -278,6 +284,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
       unmountedRef.current = true;
       clearInterval(speakingPoll);
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+      if (wsPingTimerRef.current) clearInterval(wsPingTimerRef.current);
       stopHttpFallback();
       micRef.current?.stop();
       recognizerRef.current?.stop?.();
@@ -342,11 +349,21 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
     setError(null);
     await player().resume();
     if (modeRef.current === 'fallback') {
-      const rec = createBrowserRecognizer(currentLanguage, (t) => sendUtterance(t));
+      const rec = createBrowserRecognizer(
+        currentLanguage,
+        (t) => sendUtterance(t),
+        (err) => { setError(err); recognizerRef.current = null; setMicOn(false); },
+        () => { if (recognizerRef.current) { recognizerRef.current = null; setMicOn(false); } },
+      );
       if (!rec) { setError('This browser has no speech recognition. Use Chrome, or type.'); return; }
       recognizerRef.current = rec;
-      rec.start();
-      setMicOn(true);
+      try {
+        rec.start();
+        setMicOn(true);
+      } catch (e: any) {
+        recognizerRef.current = null;
+        setError(`Speech recognition unavailable: ${e?.message || e}`);
+      }
       return;
     }
     try {
@@ -500,6 +517,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
               {messages.map((m) => <Bubble key={m.id} role={m.role} text={m.text} time={m.timestamp} />)}
               {partial.user && <Bubble role="user" text={partial.user} time="…" ghost />}
               {partial.agent && <Bubble role="agent" text={partial.agent} time="…" ghost />}
+              {sendingTurn && !partial.agent && <Bubble role="agent" text="Thinking…" time="…" ghost />}
               <div ref={messagesEndRef} />
             </div>
           </div>
@@ -519,7 +537,7 @@ export const VoiceCommandCenter: React.FC<VoiceCommandCenterProps> = ({ currentL
             {samplesOpen && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {SCENARIOS.map((sc) => (
-                  <button key={sc.text} onClick={() => sendUtterance(sc.text)} className="text-left p-3 rounded-2xl bg-surface border border-border hover:border-saffron-500/40 hover:bg-card transition-all group">
+                  <button key={sc.text} disabled={sendingTurn} onClick={() => sendUtterance(sc.text)} className="text-left p-3 rounded-2xl bg-surface border border-border hover:border-saffron-500/40 hover:bg-card disabled:opacity-50 transition-all group">
                     <div className="flex items-center justify-between mb-1 gap-2">
                       <span className="text-[10px] font-bold text-slate-400">{sc.category}</span>
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${sc.tag}`}>{sc.badge}</span>

@@ -1,0 +1,54 @@
+#!/usr/bin/env sh
+# Auto-manage MAJOR.MINOR.PATCH in VERSION + frontend/package.json on every push.
+#   - feat / feature  -> MAJOR + 1 (X+1.0.0)
+#   - modify / other  -> MINOR + 1 (X.Y+1.0)
+#   - fix / error     -> PATCH + 1 (X.Y.Z+1)
+set -e
+
+if [ "${VV_SKIP_VERSION_HOOK:-0}" = "1" ]; then
+  exit 0
+fi
+
+PY="$(command -v python3 || command -v python || true)"
+if [ -z "$PY" ]; then
+  echo "pre-push: python not found; skipping version check"
+  exit 0
+fi
+
+ZERO_SHA="0000000000000000000000000000000000000000"
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -n "$local_sha" ] || continue
+  [ "$local_sha" != "$ZERO_SHA" ] || continue
+
+  if [ "$remote_sha" = "$ZERO_SHA" ]; then
+    RANGE="origin/main..$local_sha"
+  else
+    RANGE="$remote_sha..$local_sha"
+  fi
+
+  COMMIT_COUNT="$(git rev-list --count "$RANGE" 2>/dev/null || echo 0)"
+  if [ "$COMMIT_COUNT" -eq 0 ]; then
+    continue
+  fi
+
+  if [ "$remote_sha" != "$ZERO_SHA" ] && ! git diff --quiet "$remote_sha" "$local_sha" -- VERSION; then
+    "$PY" scripts/bump_version.py --check
+    continue
+  fi
+
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "pre-push: working tree has uncommitted changes; run '$PY scripts/bump_version.py' and commit before pushing." >&2
+    exit 1
+  fi
+
+  "$PY" scripts/bump_version.py --range "$RANGE"
+  NEW_VER="$(tr -d '[:space:]' < VERSION)"
+  git add VERSION frontend/package.json
+  [ -f frontend/package-lock.json ] && git add frontend/package-lock.json
+  git commit -m "chore(version): v${NEW_VER}"
+  echo "pre-push: version auto-bumped to v${NEW_VER} and committed. Run 'git push' again to push v${NEW_VER}." >&2
+  exit 1
+done
+
+"$PY" scripts/bump_version.py --check

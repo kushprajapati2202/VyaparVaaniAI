@@ -46,8 +46,17 @@ export function App() {
 
   useEffect(() => {
     loadData();
-    const interval = setInterval(loadData, 5000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (!document.hidden) loadData();
+    }, 5000);
+    const onVisible = () => {
+      if (!document.hidden) loadData();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [loadData]);
 
   const pendingApprovalsCount = approvals.filter((a) => a.status === 'PENDING').length;

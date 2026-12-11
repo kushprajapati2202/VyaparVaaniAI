@@ -20,6 +20,7 @@ from google.genai import types
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.agent.events import event_bus
+from app.agent.fallback import detect_script
 from app.agent.prompts import GREETING_PROMPT, SYSTEM_INSTRUCTION
 from app.agent.toolkit import AgentToolkit, TOOL_DECLARATIONS, model_view
 from app.core.config import settings
@@ -73,6 +74,7 @@ class VoiceSessionHandler:
         self.transcript: List[str] = []
         self.latencies: List[float] = []
         self.tokens: Dict[str, int] = {}
+        self._languages_seen: set[str] = set()
 
     # ------------------------------------------------------------------ browser I/O
     async def send_event(self, event: Dict[str, Any]) -> None:
@@ -235,6 +237,7 @@ class VoiceSessionHandler:
                     continue
                 await self.send_event({"type": "transcript", "role": "user", "text": text, "is_final": True, "source": "typed"})
                 self.transcript.append(f"USER: {text}")
+                self._languages_seen.add(detect_script(text))
                 self._mark_user_activity()
                 await session.send_realtime_input(text=text)
             elif etype == "system_text":
@@ -342,6 +345,7 @@ class VoiceSessionHandler:
             self._user_buf.clear()
             if text:
                 self.transcript.append(f"USER: {text}")
+                self._languages_seen.add(detect_script(text))
                 await self.send_event({"type": "transcript", "role": "user", "text": text, "is_final": True, "source": "voice"})
 
     async def _flush_agent_transcript(self, interrupted: bool = False) -> None:
@@ -380,7 +384,7 @@ class VoiceSessionHandler:
                     vs.status = status
                     vs.transcript = "\n".join(self.transcript)[-20000:]
                     vs.ended_at = datetime.now(timezone.utc)
-                    vs.language = "multi"
+                    vs.language = next(iter(self._languages_seen)) if len(self._languages_seen) == 1 else "multi"
                     await db.commit()
         except Exception:
             logger.exception("Failed to persist voice session")

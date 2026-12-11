@@ -1,7 +1,9 @@
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone, timedelta
+import uuid
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc, func
+from sqlalchemy import select, desc
 from app.models.models import (
     Order, OrderItem, OrderStatus, DeliveryTask, DeliveryStatus,
     MovementType, LedgerEntryType, Approval, ApprovalStatus
@@ -141,8 +143,17 @@ class OrderService:
         total_amount = quote["total_amount"]
         payment_method = quote["payment_method"]
 
-        count = (await db.execute(select(func.count(Order.id)))).scalar() or 0
-        order_number = f"VV-{datetime.now().year}-{count + 1:04d}"
+        year = datetime.now(timezone.utc).year
+        prefix = f"VV-{year}-"
+        existing_nums = (await db.execute(
+            select(Order.order_number).where(Order.order_number.like(f"{prefix}%"))
+        )).scalars().all()
+        max_seq = 0
+        for num in existing_nums:
+            tail = num[len(prefix):].split("-", 1)[0]
+            if tail.isdigit():
+                max_seq = max(max_seq, int(tail))
+        order_number = f"{prefix}{max_seq + 1:04d}"
 
         requires_approval = quote["requires_approval"]
         initial_status = OrderStatus.PENDING_APPROVAL.value if requires_approval else OrderStatus.CONFIRMED.value
@@ -159,8 +170,15 @@ class OrderService:
             voice_session_id=voice_session_id,
             notes=notes
         )
-        db.add(order)
-        await db.flush()
+        try:
+            async with db.begin_nested():
+                db.add(order)
+                await db.flush()
+        except IntegrityError:
+            order_number = f"{prefix}{max_seq + 1:04d}-{uuid.uuid4().hex[:4].upper()}"
+            order.order_number = order_number
+            db.add(order)
+            await db.flush()
 
         for ri in resolved_items:
             db.add(OrderItem(

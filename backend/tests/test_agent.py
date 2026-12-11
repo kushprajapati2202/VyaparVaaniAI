@@ -389,3 +389,8 @@ async def test_http_fallback_session_and_live_upgrade_notice(factory, monkeypatc
     r_close = client.post(f"/api/v1/voice/fallback/{sid}/close")
     assert r_close.status_code == 200
     assert client.get(f"/api/v1/voice/fallback/{sid}/events").status_code == 404
+
+    from app.models.models import VoiceSession
+    async with factory() as db:
+        vs = await db.get(VoiceSession, sid)
+        assert vs is not None and vs.language == "gu"

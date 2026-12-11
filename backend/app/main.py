@@ -29,7 +29,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="Multilingual Voice-Driven Agentic Operations Platform for Indian MSMEs",
-    version="1.0.0",
+    version=settings.APP_VERSION,
     lifespan=lifespan
 )
 
@@ -48,6 +48,7 @@ async def health_check():
     return {
         "status": "healthy",
         "app": settings.PROJECT_NAME,
+        "version": settings.APP_VERSION,
         "environment": settings.ENVIRONMENT,
         "database": "connected"
     }

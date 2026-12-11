@@ -317,6 +317,7 @@ class HttpFallbackSession:
         self.brain = create_fallback_brain(self.toolkit)
         self.lang = "gu"
         self.transcript: List[str] = []
+        self._languages_seen: set[str] = set()
         self.last_active = time.monotonic()
         self._lock = asyncio.Lock()
         self._bus_q = event_bus.subscribe()
@@ -379,6 +380,7 @@ class HttpFallbackSession:
             self.last_active = time.monotonic()
             await self._drain_bus_locked()
             self.lang = detect_script(clean)
+            self._languages_seen.add(self.lang)
             await self._emit({"type": "transcript", "role": "user", "text": clean, "is_final": True})
             self.transcript.append(f"USER: {clean}")
             t0 = time.perf_counter()
@@ -415,7 +417,7 @@ class HttpFallbackSession:
                     vs.status = SessionStatus.COMPLETED.value
                     vs.transcript = "\n".join(self.transcript)[-20000:]
                     vs.ended_at = datetime.now(timezone.utc)
-                    vs.language = "multi"
+                    vs.language = next(iter(self._languages_seen)) if len(self._languages_seen) == 1 else "multi"
                     await db.commit()
         except Exception:
             logger.exception("Failed to persist HTTP fallback voice session")

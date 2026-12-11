@@ -1,7 +1,18 @@
 import os
+from pathlib import Path
 from typing import List, Union
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import AnyHttpUrl, field_validator
+
+
+def _read_app_version() -> str:
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "VERSION"
+        if candidate.is_file():
+            text = candidate.read_text(encoding="utf-8").strip()
+            if text:
+                return text
+    return "8.5.0"
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -12,6 +23,7 @@ class Settings(BaseSettings):
     )
 
     PROJECT_NAME: str = "VyaparVaani AI"
+    APP_VERSION: str = _read_app_version()
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "development"
     DEBUG: bool = True

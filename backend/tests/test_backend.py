@@ -123,3 +123,28 @@ async def test_bi_daily_metrics(test_db: AsyncSession):
     assert "low_stock_count" in metrics
     assert "automation_rate_percent" in metrics
     assert 0 <= metrics["automation_rate_percent"] <= 100  # measured from voice activity, 0 when none
+
+
+@pytest.mark.asyncio
+async def test_health_and_version_manager():
+    import importlib.util
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[2]
+    expected_version = (root / "VERSION").read_text(encoding="utf-8").strip()
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        res = await client.get("/health")
+    assert res.status_code == 200
+    assert res.json()["version"] == expected_version
+
+    spec = importlib.util.spec_from_file_location("bump_version", root / "scripts" / "bump_version.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod.bump_version("8.5.0", "feat") == "9.0.0"
+    assert mod.bump_version("8.5.0", "modify") == "8.6.0"
+    assert mod.bump_version("8.5.0", "fix") == "8.5.1"
+    assert mod.highest_bump_for_commits(["fix: typo", "feat: new page"]) == "feat"
+    assert mod.highest_bump_for_commits(["ui: polish", "fix: bug"]) == "modify"
+    assert mod.highest_bump_for_commits(["fix: error handling"]) == "fix"

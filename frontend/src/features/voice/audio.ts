@@ -133,7 +133,12 @@ export function base64ToArrayBuffer(b64: string): ArrayBuffer {
 }
 
 // Web Speech API (fallback mode only, when Gemini Live is unavailable)
-export function createBrowserRecognizer(lang: string, onFinal: (text: string) => void): any | null {
+export function createBrowserRecognizer(
+  lang: string,
+  onFinal: (text: string) => void,
+  onError?: (err: string) => void,
+  onEnd?: () => void,
+): any | null {
   const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
   if (!SR) return null;
   const rec = new SR();
@@ -144,6 +149,14 @@ export function createBrowserRecognizer(lang: string, onFinal: (text: string) =>
     for (let i = e.resultIndex; i < e.results.length; i++) {
       if (e.results[i].isFinal) onFinal(e.results[i][0].transcript);
     }
+  };
+  rec.onerror = (e: any) => {
+    const code = e?.error || 'unknown';
+    if (code === 'no-speech' || code === 'aborted') return;
+    onError?.(`Speech recognition error: ${code}`);
+  };
+  rec.onend = () => {
+    onEnd?.();
   };
   return rec;
 }

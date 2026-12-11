@@ -67,6 +67,12 @@ export const Navigation: React.FC<NavigationProps> = ({
                 <span className="hidden sm:inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-saffron-500/15 text-saffron-400 border border-saffron-500/30 tracking-wide uppercase">
                   AI Voice POS
                 </span>
+                <span
+                  className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded-md bg-card text-slate-300 border border-border"
+                  title={`VyaparVaani AI v${__APP_VERSION__}`}
+                >
+                  v{__APP_VERSION__}
+                </span>
               </div>
               <p className="text-[10px] sm:text-[11px] text-slate-400 font-medium truncate max-w-[140px] sm:max-w-none">
                 Shree Ganesh Kirana • Ahmedabad
@@ -194,7 +200,7 @@ export const Navigation: React.FC<NavigationProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-2 pb-1.5 border-b border-border/70">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">More Modules</span>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">More Modules · v{__APP_VERSION__}</span>
               <button aria-label="Close navigation menu" onClick={() => setMoreOpen(false)} className="text-slate-400 hover:text-white p-1">
                 <X className="w-4 h-4" />
               </button>
