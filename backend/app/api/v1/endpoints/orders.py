@@ -2,6 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
+from app.agent.errors import AgentError
 from app.core.database import get_db
 from app.models.models import Order, OrderItem
 from app.schemas.schemas import OrderDraftRequest, OrderResponse, OrderConfirmRequest
@@ -61,5 +62,7 @@ async def create_order_draft(payload: OrderDraftRequest, db: AsyncSession = Depe
             notes=payload.notes
         )
         return result
+    except AgentError as e:
+        raise HTTPException(status_code=400, detail=e.to_dict())
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

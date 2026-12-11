@@ -9,9 +9,24 @@ if [ "${VV_SKIP_VERSION_HOOK:-0}" = "1" ]; then
   exit 0
 fi
 
-PY="$(command -v python3 || command -v python || true)"
+# Resolve a working Python interpreter (skip Windows Store python3.exe stub that exits 49).
+PY=""
+for cand in python python3 py; do
+  if command -v "$cand" >/dev/null 2>&1; then
+    if [ "$cand" = "py" ]; then
+      if py -3 -c "import sys; sys.exit(0)" >/dev/null 2>&1; then
+        PY="py -3"
+        break
+      fi
+    elif "$cand" -c "import sys; sys.exit(0)" >/dev/null 2>&1; then
+      PY="$cand"
+      break
+    fi
+  fi
+done
+
 if [ -z "$PY" ]; then
-  echo "pre-push: python not found; skipping version check"
+  echo "pre-push: working python interpreter not found; skipping version check" >&2
   exit 0
 fi
 
@@ -33,22 +48,18 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   fi
 
   if [ "$remote_sha" != "$ZERO_SHA" ] && ! git diff --quiet "$remote_sha" "$local_sha" -- VERSION; then
-    "$PY" scripts/bump_version.py --check
+    $PY scripts/bump_version.py --check
     continue
   fi
 
-  if ! git diff --quiet || ! git diff --cached --quiet; then
-    echo "pre-push: working tree has uncommitted changes; run '$PY scripts/bump_version.py' and commit before pushing." >&2
-    exit 1
-  fi
-
-  "$PY" scripts/bump_version.py --range "$RANGE"
+  $PY scripts/bump_version.py --range "$RANGE"
   NEW_VER="$(tr -d '[:space:]' < VERSION)"
-  git add VERSION frontend/package.json
-  [ -f frontend/package-lock.json ] && git add frontend/package-lock.json
-  git commit -m "chore(version): v${NEW_VER}"
-  echo "pre-push: version auto-bumped to v${NEW_VER} and committed. Run 'git push' again to push v${NEW_VER}." >&2
+  FILES="VERSION frontend/package.json"
+  [ -f frontend/package-lock.json ] && FILES="$FILES frontend/package-lock.json"
+  git add -- $FILES
+  git commit --only -m "chore(version): v${NEW_VER}" -- $FILES
+  echo "pre-push: version auto-bumped to v${NEW_VER} and committed. Run 'git push' once more to push v${NEW_VER}." >&2
   exit 1
 done
 
-"$PY" scripts/bump_version.py --check
+$PY scripts/bump_version.py --check

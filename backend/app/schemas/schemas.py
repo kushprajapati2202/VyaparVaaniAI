@@ -4,10 +4,10 @@ from pydantic import BaseModel, Field, ConfigDict
 
 # Base schemas
 class CustomerBase(BaseModel):
-    name: str
-    phone: str
+    name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
     address: Optional[str] = None
-    credit_limit: float = 10000.0
+    credit_limit: float = Field(10000.0, ge=0)
 
 class CustomerCreate(CustomerBase):
     pass
@@ -91,7 +91,7 @@ class OrderConfirmRequest(BaseModel):
 # Ledger & Payments
 class PaymentCreate(BaseModel):
     customer_id: str
-    amount: float
+    amount: float = Field(..., gt=0)
     mode: str = "CASH"
     payment_ref: Optional[str] = None
     notes: Optional[str] = None
